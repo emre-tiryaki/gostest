@@ -110,6 +110,9 @@ var builtins = set(
 	"trap", "true", "type", "typeset", "ulimit", "umask", "unalias", "unset", "wait",
 )
 
+// compound are the words that start a compound command.
+var compound = set("{", "while", "until", "if", "for", "select", "case", "[[")
+
 // wrapper describes a command that runs another command given as its
 // arguments.
 type wrapper struct {
@@ -727,6 +730,12 @@ func (p *parser) command(i int) int {
 			return i + 1
 		case "case":
 			p.mode = modeCaseWord
+			return i + 1
+		case "coproc":
+			// bash allows a NAME only before a compound command.
+			if p.isWord(i+1) && (p.isOp(i+2, "(") || p.isWord(i+2) && !p.toks[i+2].quoted && compound[p.toks[i+2].word]) {
+				return i + 2
+			}
 			return i + 1
 		case "[[":
 			// &&, || and ( up to ]] belong to the test, not to the
