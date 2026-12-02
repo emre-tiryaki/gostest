@@ -656,6 +656,26 @@ func (p *parser) isWord(i int) bool { return i < len(p.toks) && p.toks[i].op == 
 
 func (p *parser) isOp(i int, op string) bool { return i < len(p.toks) && p.toks[i].op == op }
 
+// compoundStart reports whether toks[i] begins a compound command that
+// may follow the optional NAME of a coproc.
+func (p *parser) compoundStart(i int) bool {
+	if i >= len(p.toks) {
+		return false
+	}
+	t := p.toks[i]
+	if t.op == "(" {
+		return true
+	}
+	if t.op != "" || t.quoted {
+		return false
+	}
+	switch t.word {
+	case "{", "while", "until", "if", "for", "select", "case", "[[":
+		return true
+	}
+	return false
+}
+
 func (p *parser) operator(i int) int {
 	switch op := p.toks[i].op; op {
 	case "<", ">", ">>", "<&", ">&", "<>", ">|", "&>", "&>>", "<<<", "<<", "<<-":
@@ -738,6 +758,15 @@ func (p *parser) command(i int) int {
 					return j + 1
 				}
 			}
+		case "coproc":
+			// Bash: coproc [NAME] command. NAME is allowed only
+			// before a compound command; skip it so it is not
+			// reported. The command (or the body) is parsed next.
+			j := i + 1
+			if p.isWord(j) && !p.toks[j].quoted && !p.toks[j].dynamic && p.compoundStart(j+1) {
+				return j + 1
+			}
+			return i + 1
 		case "function":
 			j := i + 1
 			if p.isWord(j) {

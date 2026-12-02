@@ -343,3 +343,22 @@ func TestCommandsSkipsDoubleBracketTests(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandsCoproc(t *testing.T) {
+	tests := map[string][]string{
+		`coproc cat`:                  {"cat"},
+		`coproc { head; }`:            {"head"},
+		`coproc WORKER { jq .; }`:     {"jq"},
+		`coproc ( date )`:             {"date"},
+		`coproc NAME ( uname )`:       {"uname"},
+		`coproc while false; do sleep 1; done`: {"sleep"},
+		`coproc W while false; do gzip f; done`: {"gzip"},
+		// NAME is not a command; only the body is.
+		`coproc curl { tar xf a; }`: {"tar"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
