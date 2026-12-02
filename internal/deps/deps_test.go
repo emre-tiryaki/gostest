@@ -343,3 +343,18 @@ func TestCommandsSkipsDoubleBracketTests(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandsFollowsCoproc(t *testing.T) {
+	tests := map[string][]string{
+		`coproc cat`:                           {"cat"},
+		`coproc { head; }`:                     {"head"},
+		`coproc WORKER { jq .; }`:              {"jq"},
+		`coproc READER (tail -f x)`:            {"tail"},
+		`coproc LOOP while read; do sed; done`: {"sed"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
