@@ -111,12 +111,28 @@ func ScriptInterpreter(path string) (string, error) {
 	if name != "env" {
 		return name, nil
 	}
-	// env [-i] [-S] [NAME=VALUE]... command [args]
-	for _, f := range fields[1:] {
-		if strings.HasPrefix(f, "-") || strings.Contains(f, "=") {
-			continue
+	// env [-i] [-S string] [-u NAME] [-C DIR] [NAME=VALUE]... command [args]
+	args := fields[1:]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			args = args[i+1:]
+			i = -1
+		case a == "-S" || a == "--split-string":
+			// -S takes the rest of the line as one argument and splits it again.
+			args = strings.Fields(strings.Join(args[i+1:], " "))
+			i = -1
+		case strings.HasPrefix(a, "-S") && !strings.HasPrefix(a, "--"):
+			args = strings.Fields(a[2:] + " " + strings.Join(args[i+1:], " "))
+			i = -1
+		case a == "-u" || a == "--unset" || a == "-C" || a == "--chdir":
+			i++ // the option's value, which can look like a command name
+		case strings.HasPrefix(a, "-") || strings.Contains(a, "="):
+			// a flag without a value, or a NAME=VALUE assignment
+		default:
+			return filepath.Base(a), nil
 		}
-		return filepath.Base(f), nil
 	}
 	return "", nil
 }

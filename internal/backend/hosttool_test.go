@@ -108,6 +108,31 @@ func TestClassifyHostToolErrors(t *testing.T) {
 	}
 }
 
+func TestScriptInterpreterEnvOptions(t *testing.T) {
+	// The value of an env option that takes one is not the interpreter, and
+	// -S re-splits the rest of the line, so an attached -S string counts too.
+	tests := []struct{ content, want string }{
+		{"#!/usr/bin/env -S -u LANG bash\n", "bash"},
+		{"#!/usr/bin/env -S -C /tmp bash\n", "bash"},
+		{"#!/usr/bin/env -S --unset LANG bash\n", "bash"},
+		{"#!/usr/bin/env -S --chdir /tmp bash\n", "bash"},
+		{"#!/usr/bin/env -Sbash -e\n", "bash"},
+		{"#!/usr/bin/env -Sbash\n", "bash"},
+		{"#!/usr/bin/env -u LANG bash\n", "bash"},
+		{"#!/usr/bin/env --unset LANG python3\n", "python3"},
+		{"#!/usr/bin/env -C /tmp sh\n", "sh"},
+	}
+	for _, tt := range tests {
+		got, err := ScriptInterpreter(writeFile(t, "s", tt.content, 0o755))
+		if err != nil {
+			t.Fatalf("%q: %v", tt.content, err)
+		}
+		if got != tt.want {
+			t.Errorf("ScriptInterpreter(%q) = %q, want %q", tt.content, got, tt.want)
+		}
+	}
+}
+
 func TestScriptInterpreter(t *testing.T) {
 	tests := []struct{ content, want string }{
 		{"#!/bin/bash\necho hi\n", "bash"},
@@ -116,6 +141,7 @@ func TestScriptInterpreter(t *testing.T) {
 		{"#!/usr/bin/env bash\n", "bash"},
 		{"#!/usr/bin/env -S bash -eu\n", "bash"},
 		{"#!/usr/bin/env -i python3\n", "python3"},
+
 		{"#!/usr/bin/env\n", ""},
 		{"#!\n", ""},
 		{"#!/bin/bash", "bash"},
