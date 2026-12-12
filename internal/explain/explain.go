@@ -193,7 +193,7 @@ var bashisms = map[string]string{
 
 var (
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
-	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|prlimit|runuser|setpriv|setsid|stdbuf|taskset|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
+	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
 	reWhich          = regexp.MustCompile(`^which: no (\S+) in `)
 	reZshNotFound    = regexp.MustCompile(`command not found: (\S+)`)
 	reCmdNotFound    = regexp.MustCompile(`(\S+): command not found`)
