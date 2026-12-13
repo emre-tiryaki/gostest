@@ -409,6 +409,30 @@ func TestCommandsUtilLinuxWrappers(t *testing.T) {
 	}
 }
 
+func TestCommandsChrootPrlimit(t *testing.T) {
+	tests := map[string][]string{
+		"chroot /srv jq .":                    {"chroot", "jq"},
+		"chroot --userspec bob:bob /srv jq .": {"chroot", "jq"},
+		"chroot --groups=wheel /srv jq .":     {"chroot", "jq"},
+		"chroot --skip-chdir / jq .":          {"chroot", "jq"},
+		// With no command, chroot runs the shell of the new root.
+		"chroot /srv": {"chroot"},
+		// Limits take their value only when attached.
+		"prlimit --nofile=10 curl x":    {"prlimit", "curl"},
+		"prlimit -n10 --nproc curl x":   {"prlimit", "curl"},
+		"prlimit -o RESOURCE,SOFT curl": {"prlimit", "curl"},
+		"prlimit --output SOFT curl":    {"prlimit", "curl"},
+		// -p changes the limits of an existing process.
+		"prlimit -p 700 --nofile=10":    {"prlimit"},
+		"prlimit --nofile=10 --pid 700": {"prlimit"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsFlockCommand(t *testing.T) {
 	tests := map[string][]string{
 		"flock /tmp/l make": {"flock", "make"},
