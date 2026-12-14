@@ -423,8 +423,9 @@ func TestCommandsChrootPrlimit(t *testing.T) {
 		"prlimit -o RESOURCE,SOFT curl": {"prlimit", "curl"},
 		"prlimit --output SOFT curl":    {"prlimit", "curl"},
 		// -p changes the limits of an existing process.
-		"prlimit -p 700 --nofile=10":    {"prlimit"},
-		"prlimit --nofile=10 --pid 700": {"prlimit"},
+		"prlimit -p 700 --nofile=10":         {"prlimit"},
+		"prlimit --nofile=10 --pid 700":      {"prlimit"},
+		"prlimit --pid=700 --nofile=10 curl": {"prlimit"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
