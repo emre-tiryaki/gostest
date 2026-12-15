@@ -417,6 +417,8 @@ func TestCommandsSuCommand(t *testing.T) {
 		"su bob --session-command 'jq .'": {"su", "jq"},
 		"su -c \"$cmd\" bob; tar xf a":    {"su", "tar"},
 		"su bob":                          {"su"},
+		// After --, -c is a user name.
+		"su -- -c 'jq .'": {"su"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
