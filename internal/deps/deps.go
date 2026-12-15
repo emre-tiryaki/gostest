@@ -169,7 +169,12 @@ func (w wrapper) runsNoCommand(opt string) bool {
 		long, _, _ = strings.Cut(long, "=")
 		return slices.Contains(names, long)
 	}
-	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(opt[1:], n) })
+	// Letters after the first option that takes a value are that value.
+	group := opt[1:]
+	if i := strings.IndexAny(group, w.argOpts); i >= 0 {
+		group = group[:i+1]
+	}
+	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(group, n) })
 }
 
 // envSplitString reports whether the env option word opt is -S or
