@@ -422,6 +422,8 @@ func TestCommandsChrootPrlimit(t *testing.T) {
 		"prlimit -n10 --nproc curl x":   {"prlimit", "curl"},
 		"prlimit -o RESOURCE,SOFT curl": {"prlimit", "curl"},
 		"prlimit --output SOFT curl":    {"prlimit", "curl"},
+		// The p in an attached -o value is not the -p option.
+		"prlimit -odescription curl": {"prlimit", "curl"},
 		// -p changes the limits of an existing process.
 		"prlimit -p 700 --nofile=10":         {"prlimit"},
 		"prlimit --nofile=10 --pid 700":      {"prlimit"},
