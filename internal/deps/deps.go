@@ -134,7 +134,7 @@ var wrappers = map[string]wrapper{
 	"env":     {argOpts: "uCS", longArgOpts: "unset chdir split-string"},
 	"exec":    {argOpts: "a"},
 	"flock":   {argOpts: "wE", longArgOpts: "timeout wait conflict-exit-code", skipFirst: true},
-	"ionice":  {argOpts: "cnp", longArgOpts: "class classdata pid pgid uid"},
+	"ionice":  {argOpts: "cn", longArgOpts: "class classdata", noCmdOpts: "p P u pid pgid uid"},
 	"nice":    {argOpts: "n", longArgOpts: "adjustment"},
 	"nohup":   {},
 	"setsid":  {},
