@@ -409,6 +409,24 @@ func TestCommandsUtilLinuxWrappers(t *testing.T) {
 	}
 }
 
+func TestCommandsSuCommand(t *testing.T) {
+	tests := map[string][]string{
+		"su -c 'jq .' bob":                {"su", "jq"},
+		"su - bob -c 'gzip f; curl x'":    {"su", "gzip", "curl"},
+		"su --command 'jq .' bob":         {"su", "jq"},
+		"su bob --session-command 'jq .'": {"su", "jq"},
+		"su -c \"$cmd\" bob; tar xf a":    {"su", "tar"},
+		"su bob":                          {"su"},
+		// After --, -c is a user name.
+		"su -- -c 'jq .'": {"su"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsFlockCommand(t *testing.T) {
 	tests := map[string][]string{
 		"flock /tmp/l make": {"flock", "make"},
