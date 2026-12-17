@@ -443,6 +443,8 @@ func TestCommandsIonice(t *testing.T) {
 		"ionice --pid 1 2":            {"ionice"},
 		"ionice --pgid 7":             {"ionice"},
 		"ionice --uid 1000 1001":      {"ionice"},
+		"ionice --pid=1 2":            {"ionice"},
+		"ionice --uid=1000 1001":      {"ionice"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
