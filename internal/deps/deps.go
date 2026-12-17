@@ -164,6 +164,7 @@ func (w wrapper) takesValue(opt string) bool {
 func (w wrapper) runsNoCommand(opt string) bool {
 	names := strings.Fields(w.noCmdOpts)
 	if long, ok := strings.CutPrefix(opt, "--"); ok {
+		long, _, _ = strings.Cut(long, "=")
 		return slices.Contains(names, long)
 	}
 	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(opt[1:], n) })
