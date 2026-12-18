@@ -115,6 +115,23 @@ func TestUnexpectedOperator(t *testing.T) {
 	mustFind(t, reasons, KindBashism, "==", "=")
 }
 
+func TestBashAssignments(t *testing.T) {
+	tests := map[string]string{
+		"sh: 1: x+=b: not found":          "x+=",
+		"sh: 1: x+=a b: not found":        "x+=",
+		"./x.sh: 3: list[0]=a: not found": "list[0]=",
+		"sh: 1: list[0]+=a: not found":    "list[0]+=",
+		"sh: x+=b: not found":             "x+=",
+	}
+	for line, want := range tests {
+		t.Run(line, func(t *testing.T) {
+			reasons := explainStderr(line+"\n", 0, 127, dashCtx)
+			mustFind(t, reasons, KindBashism, "`"+want+"`", "dash")
+			mustNotFind(t, reasons, KindMissingCommand)
+		})
+	}
+}
+
 func TestSyntaxError(t *testing.T) {
 	for _, line := range []string{
 		`sh: 1: Syntax error: "(" unexpected`,
