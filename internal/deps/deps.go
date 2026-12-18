@@ -946,6 +946,12 @@ func (p *parser) arg(i int) int {
 			p.res.parse(w)
 		}
 		p.args("")
+	case p.cur == "su" && !p.endOpts && (w == "-c" || w == "--command" || w == "--session-command"):
+		// su -c COMMAND runs COMMAND with the user's shell, as sh -c.
+		if p.isWord(i+1) && !p.toks[i+1].dynamic {
+			p.res.parse(p.toks[i+1].word)
+		}
+		p.args("")
 	case p.cur == "." || p.cur == "source":
 		if !t.dynamic {
 			p.res.file(w, false)
