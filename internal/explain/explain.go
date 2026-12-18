@@ -216,6 +216,8 @@ var (
 	reNoDirectory   = regexp.MustCompile(`(?:cannot|can't) create (.+): (?:Directory nonexistent|nonexistent directory)$`)
 	reFileOp        = regexp.MustCompile(`(?:cannot access|cannot open|can't open|cannot stat|can't cd to|cannot touch)\s+['‘"]?([^'’":]+?)['’"]?(?::|$)`)
 	reNoSuchFile    = regexp.MustCompile(`([^\s:'‘’]+)['’]?: No such file`)
+	// dash runs x+=1 and a[0]=1 as commands: "sh: 1: x+=1: not found".
+	reBashAssign = regexp.MustCompile(`^\S+: (?:(?:line )?\d+: )?([A-Za-z_]\w*(?:\[[^\]]*\]\+?|\+)=).*: not found$`)
 )
 
 // diagnose finds the cause behind one stderr line. Rules are ordered from
@@ -223,6 +225,9 @@ var (
 func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	if m := reBadInterpreter.FindStringSubmatch(line); m != nil {
 		return Reason{KindMissingInterpreter, fmt.Sprintf("`%s` cannot run: its shebang interpreter `%s` does not exist here", m[1], m[2])}, true
+	}
+	if m := reBashAssign.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the assignment `%s` is run as a command%s: += and array elements are bash/ksh features, use x=\"${x}...\" and plain variables instead", m[1], shellDesc(c))}, true
 	}
 	if m := reBuiltinOption.FindStringSubmatch(line); m != nil {
 		return Reason{KindBashism, fmt.Sprintf("the shell builtin does not support `%s %s`%s", m[1], m[2]+m[3], shellDesc(c))}, true
