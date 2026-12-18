@@ -576,6 +576,23 @@ func TestRedirectIntoMissingDirectory(t *testing.T) {
 	}
 }
 
+func TestDashUnsupportedFeatures(t *testing.T) {
+	tests := map[string]string{
+		"sh: 0: Illegal option -o pipefail":                      "-o pipefail",
+		"/bin/sh: 0: Illegal option --":                          "--",
+		"sh: 1: local: -a: bad variable name":                    "local -a",
+		"sh: 1: test: a: unexpected operator":                    "test",
+		`sh: 1: arithmetic expression: expecting primary: "x++"`: "x++",
+		"sh: 1: printf: %q: invalid directive":                   "%q",
+	}
+	for line, want := range tests {
+		t.Run(line, func(t *testing.T) {
+			reasons := explainStderr(line+"\n", 0, 2, dashCtx)
+			mustFind(t, reasons, KindBashism, "`"+want+"`", "dash")
+		})
+	}
+}
+
 func TestDashBuiltinErrors(t *testing.T) {
 	tests := map[string]string{
 		"sh: 1: set: Illegal option -o pipefail": "set -o pipefail",

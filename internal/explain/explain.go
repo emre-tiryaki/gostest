@@ -200,12 +200,16 @@ var (
 	// dash "sh: 1: x", BusyBox "sh: x" / "./s.sh: line 2: x", "sh: 1: exec: x".
 	// Without a line number, only a shell name may come first.
 	reNotFound = regexp.MustCompile(`^(?:(?:\S*/)?(?:ash|bash|dash|ksh|mksh|sh|zsh|exec)|\S+: (?:line )?\d+)(?:: exec)?: (\S+): not found$`)
-	// dash: "sh: 1: set: Illegal option -o pipefail", "sh: 1: exec: -a: not found".
-	reBuiltinOption = regexp.MustCompile(`: \d+: ([a-z]+): (?:Illegal option (-.+)|(-\S+): not found)$`)
+	// dash: "sh: 1: set: Illegal option -o pipefail", "sh: 1: exec: -a: not found",
+	// "sh: 1: local: -a: bad variable name".
+	reBuiltinOption = regexp.MustCompile(`: \d+: ([a-z]+): (?:Illegal option (-.+)|(-\S+): (?:not found|bad variable name))$`)
 	reBadTrap       = regexp.MustCompile(`^trap: (\S+): bad trap$`)
 	reOption        = regexp.MustCompile(`^(\S+?): (?:invalid|unrecognized|illegal|unknown) option\b(.*)$`)
 	reBadSubst      = regexp.MustCompile(`(?i)bad substitution`)
-	reUnexpectedOp  = regexp.MustCompile(`\[: .*unexpected operator`)
+	reUnexpectedOp  = regexp.MustCompile(`(\[|\btest): .*unexpected operator`)
+	reShellOption   = regexp.MustCompile(`^\S+: 0: Illegal option (-.+)$`)
+	reArithmetic    = regexp.MustCompile(`arithmetic expression: expecting \S+: "(.*)"$`)
+	rePrintf        = regexp.MustCompile(`printf: (%\S*): invalid directive$`)
 	reSyntax        = regexp.MustCompile(`(?i)syntax error:?\s*(.*)$`)
 	reReadOnly      = regexp.MustCompile(`Read-only file system`)
 	rePermission    = regexp.MustCompile(`(?:['‘]([^'’]+)['’]|(\S+)): Permission denied`)
@@ -237,8 +241,17 @@ func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	if reBadSubst.MatchString(line) {
 		return Reason{KindBashism, "bash-only parameter expansion such as ${var:0:3}, ${var//a/b} or ${var^^} is not supported" + shellDesc(c)}, true
 	}
-	if reUnexpectedOp.MatchString(line) {
-		return Reason{KindBashism, "`[` got an operator it does not know" + shellDesc(c) + "; `==` is a bash extension, POSIX `[` compares strings with `=`"}, true
+	if m := reUnexpectedOp.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("`%s` got an operator it does not know%s; `==` is a bash extension, POSIX `[` compares strings with `=`", m[1], shellDesc(c))}, true
+	}
+	if m := reShellOption.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the shell was started with `%s`, which it does not support%s", m[1], shellDesc(c))}, true
+	}
+	if m := reArithmetic.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the shell cannot evaluate `%s`%s; ++, -- and ** in $(( ... )) are bash extensions", m[1], shellDesc(c))}, true
+	}
+	if m := rePrintf.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the printf builtin does not support `%s`%s", m[1], shellDesc(c))}, true
 	}
 	if m := reSyntax.FindStringSubmatch(line); m != nil {
 		detail := strings.TrimSpace(m[1])
