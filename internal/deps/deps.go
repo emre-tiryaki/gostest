@@ -128,6 +128,7 @@ type wrapper struct {
 }
 
 var wrappers = map[string]wrapper{
+	"chroot":  {longArgOpts: "userspec groups", skipFirst: true},
 	"chrt":    {argOpts: "TPD", longArgOpts: "sched-runtime sched-period sched-deadline", skipFirst: true, noCmdOpts: "p m pid max"},
 	"command": {},
 	"doas":    {argOpts: "uC"},
@@ -137,6 +138,7 @@ var wrappers = map[string]wrapper{
 	"ionice":  {argOpts: "cnp", longArgOpts: "class classdata pid pgid uid"},
 	"nice":    {argOpts: "n", longArgOpts: "adjustment"},
 	"nohup":   {},
+	"prlimit": {argOpts: "po", longArgOpts: "pid output", noCmdOpts: "p pid"},
 	"setsid":  {},
 	"stdbuf":  {argOpts: "ioe", longArgOpts: "input output error"},
 	"sudo":    {argOpts: "ugCDhprtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot"},
@@ -164,9 +166,15 @@ func (w wrapper) takesValue(opt string) bool {
 func (w wrapper) runsNoCommand(opt string) bool {
 	names := strings.Fields(w.noCmdOpts)
 	if long, ok := strings.CutPrefix(opt, "--"); ok {
+		long, _, _ = strings.Cut(long, "=")
 		return slices.Contains(names, long)
 	}
-	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(opt[1:], n) })
+	// Letters after the first option that takes a value are that value.
+	group := opt[1:]
+	if i := strings.IndexAny(group, w.argOpts); i >= 0 {
+		group = group[:i+1]
+	}
+	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(group, n) })
 }
 
 // envSplitString reports whether the env option word opt is -S or
