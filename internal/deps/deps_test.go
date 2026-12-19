@@ -466,3 +466,24 @@ func TestCommandsCoproc(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandsWrappingFunctions(t *testing.T) {
+	tests := map[string][]string{
+		// A function that wraps a command of the same name still runs it.
+		`curl() { command curl -fsSL "$@"; }; curl x`:  {"curl"},
+		`jq() { env LC_ALL=C jq "$@"; }; jq .`:         {"env", "jq"},
+		`tar() { sudo -u bob tar "$@"; }; tar xf a`:    {"sudo", "tar"},
+		`alias curl='curl -s'; command curl x`:         {"curl"},
+		`gzip() { time command gzip "$@"; }; gzip f`:   {"gzip"},
+		`sed() { command "$prog" "$@"; }; sed -n 1p f`: nil,
+		// The shell runs the function itself here.
+		`curl() { echo fake; }; curl x`:         nil,
+		`curl() { echo fake; }; time curl x`:    nil,
+		`f() { command ls; }; command ls; f; f`: {"ls"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
