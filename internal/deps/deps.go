@@ -128,6 +128,7 @@ type wrapper struct {
 }
 
 var wrappers = map[string]wrapper{
+	"chroot":  {longArgOpts: "userspec groups", skipFirst: true},
 	"chrt":    {argOpts: "TPD", longArgOpts: "sched-runtime sched-period sched-deadline", skipFirst: true, noCmdOpts: "p m pid max"},
 	"command": {},
 	"doas":    {argOpts: "uC"},
@@ -136,6 +137,9 @@ var wrappers = map[string]wrapper{
 	"flock":   {argOpts: "wE", longArgOpts: "timeout wait conflict-exit-code", skipFirst: true},
 	"ionice":  {argOpts: "cnp", longArgOpts: "class classdata pid pgid uid"},
 	"nice":    {argOpts: "n", longArgOpts: "adjustment"},
+	"prlimit": {argOpts: "po", longArgOpts: "pid output", noCmdOpts: "p pid"},
+	"runuser": {argOpts: "ugGcs", longArgOpts: "user group supp-group shell command session-command"},
+	"setpriv": {longArgOpts: "reuid regid ruid rgid groups inh-caps ambient-caps bounding-set securebits pdeathsig selinux-label apparmor-profile landlock-access", noCmdOpts: "d dump"},
 	"nohup":   {},
 	"setsid":  {},
 	"stdbuf":  {argOpts: "ioe", longArgOpts: "input output error"},
