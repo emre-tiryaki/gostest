@@ -134,7 +134,7 @@ var wrappers = map[string]wrapper{
 	"env":     {argOpts: "uCS", longArgOpts: "unset chdir split-string"},
 	"exec":    {argOpts: "a"},
 	"flock":   {argOpts: "wE", longArgOpts: "timeout wait conflict-exit-code", skipFirst: true},
-	"ionice":  {argOpts: "cnp", longArgOpts: "class classdata pid pgid uid"},
+	"ionice":  {argOpts: "cn", longArgOpts: "class classdata", noCmdOpts: "p P u pid pgid uid"},
 	"nice":    {argOpts: "n", longArgOpts: "adjustment"},
 	"nohup":   {},
 	"setsid":  {},
@@ -164,6 +164,7 @@ func (w wrapper) takesValue(opt string) bool {
 func (w wrapper) runsNoCommand(opt string) bool {
 	names := strings.Fields(w.noCmdOpts)
 	if long, ok := strings.CutPrefix(opt, "--"); ok {
+		long, _, _ = strings.Cut(long, "=")
 		return slices.Contains(names, long)
 	}
 	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(opt[1:], n) })
