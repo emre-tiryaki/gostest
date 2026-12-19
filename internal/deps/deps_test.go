@@ -457,6 +457,8 @@ func TestCommandsCoproc(t *testing.T) {
 		`coproc NAME ( uname )`:                 {"uname"},
 		`coproc while false; do sleep 1; done`:  {"sleep"},
 		`coproc W while false; do gzip f; done`: {"gzip"},
+		`coproc N (( i++ )); jq .`:              {"jq"},
+		`coproc (( i++ )); jq .`:                {"jq"},
 		// NAME is not a command; only the body is.
 		`coproc curl { tar xf a; }`: {"tar"},
 	}
