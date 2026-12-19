@@ -301,7 +301,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.usageError(err)
 	}
 	if f.saveDeps {
-		return a.saveDeps(f.configPath, strings.Join(rest, " "), workdir)
+		return a.saveDeps(f.configPath, shellCommand(rest), workdir)
 	}
 	cfg, err := a.loadConfig(f.configPath, workdir)
 	if err != nil {
@@ -327,7 +327,7 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		}
 	}
 
-	command := strings.Join(rest, " ")
+	command := shellCommand(rest)
 	if strings.TrimSpace(command) == "" {
 		return a.usageError(errors.New("no command given"))
 	}
