@@ -102,7 +102,7 @@ var shells = set("sh", "bash", "dash", "ash", "ksh", "mksh", "zsh", "posh", "yas
 // package would not make them available.
 var builtins = set(
 	":", ".", "[", "[[", "]]", "alias", "bg", "bind", "break", "builtin", "caller", "cd",
-	"command", "compgen", "complete", "compopt", "continue", "coproc", "declare", "dirs",
+	"command", "compgen", "complete", "compopt", "continue", "declare", "dirs",
 	"disown", "echo", "enable", "eval", "exec", "exit", "export", "false", "fc", "fg",
 	"getopts", "hash", "help", "history", "jobs", "kill", "let", "local", "logout",
 	"mapfile", "popd", "printf", "pushd", "pwd", "read", "readarray", "readonly",
@@ -702,7 +702,7 @@ func (p *parser) compoundStart(i int) bool {
 		return false
 	}
 	switch t.word {
-	case "{", "while", "until", "if", "for", "select", "case", "[[":
+	case "{", "((", "while", "until", "if", "for", "select", "case", "[[":
 		return true
 	}
 	return false
