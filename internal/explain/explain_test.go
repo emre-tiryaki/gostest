@@ -237,6 +237,15 @@ func TestMissingFile(t *testing.T) {
 		"sh: 1: cannot open config.sh: No such file":                           "config.sh",
 		"sh: can't open 'config.sh': No such file or directory":                "config.sh",
 		"stat: cannot stat '/usr/share/dict/words': No such file or directory": "/usr/share/dict/words",
+		"head: cannot open 'list.txt' for reading: No such file or directory":  "list.txt",
+		"tac: failed to open 'my list' for reading: No such file or directory": "my list",
+		"tar: src: Cannot stat: No such file or directory":                     "src",
+		"tar: a.tar: Cannot open: No such file or directory":                   "a.tar",
+		"cat: 'my file.txt': No such file or directory":                        "my file.txt",
+		"cat: ‘my file.txt’: No such file or directory":                        "my file.txt",
+		"mv: cannot move 'a b' to 'no dir/x': No such file or directory":       "no dir/x",
+		"sed: can't read in.txt: No such file or directory":                    "in.txt",
+		"Can't open perl script \"run.pl\": No such file or directory":         "run.pl",
 	}
 	for line, path := range tests {
 		t.Run(line, func(t *testing.T) {
