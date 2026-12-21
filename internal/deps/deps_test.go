@@ -478,6 +478,29 @@ func TestCommandsFlockCommand(t *testing.T) {
 	}
 }
 
+func TestCommandsIonice(t *testing.T) {
+	tests := map[string][]string{
+		"ionice -c3 make":          {"ionice", "make"},
+		"ionice -c 2 -n 7 make":    {"ionice", "make"},
+		"ionice --class idle make": {"ionice", "make"},
+		"ionice -t -c3 make":       {"ionice", "make"},
+		// -p, -P and -u act on running processes and take a list of IDs.
+		"ionice -p 1 2 3":             {"ionice"},
+		"ionice -c3 -P 7":             {"ionice"},
+		"ionice -c2 -n0 -u 1000 1001": {"ionice"},
+		"ionice --pid 1 2":            {"ionice"},
+		"ionice --pgid 7":             {"ionice"},
+		"ionice --uid 1000 1001":      {"ionice"},
+		"ionice --pid=1 2":            {"ionice"},
+		"ionice --uid=1000 1001":      {"ionice"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsCoproc(t *testing.T) {
 	tests := map[string][]string{
 		`coproc cat`:                            {"cat"},
