@@ -889,7 +889,7 @@ func (p *parser) arg(i int) int {
 			} else if spec.takesValue(w) {
 				p.skipNext = true
 			}
-		case p.cur == "env" && assignRe.MatchString(w):
+		case p.cur == "env" && (w == "-" || assignRe.MatchString(w)): // env - is env -i
 		case spec.skipFirst && p.operands == 0:
 			p.operands++
 		case t.dynamic:

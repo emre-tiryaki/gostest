@@ -295,6 +295,9 @@ func TestWrapperOptionsWithSeparateValues(t *testing.T) {
 		{"env --split-string='xz -d' f", []string{"env", "xz"}},
 		// An empty -S value leaves the next operand as the command.
 		{"env -S '' xz f", []string{"env", "xz"}},
+		// A lone - is -i.
+		{"env - xz f", []string{"env", "xz"}},
+		{"env - PATH=/bin xz f", []string{"env", "xz"}},
 		{"env --split-string= xz f", []string{"env", "xz"}},
 		{"nice --adjustment 5 gzip", []string{"nice", "gzip"}},
 		{"xargs --max-args 1 curl", []string{"xargs", "curl"}},
