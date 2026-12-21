@@ -223,7 +223,8 @@ var (
 	rePermission    = regexp.MustCompile(`(?:['‘]([^'’]+)['’]|(\S+)): Permission denied`)
 	reNoDirectory   = regexp.MustCompile(`(?:cannot|can't) create (.+): (?:Directory nonexistent|nonexistent directory)$`)
 	reFileOp        = regexp.MustCompile(`(?:cannot access|cannot open|can't open|cannot stat|can't cd to|cannot touch)\s+['‘"]?([^'’":]+?)['’"]?(?::|$)`)
-	reNoSuchFile    = regexp.MustCompile(`([^\s:'‘’]+)['’]?: No such file`)
+	// head "cannot open 'x' for reading: No such file", tar "x: Cannot stat: No such file".
+	reNoSuchFile = regexp.MustCompile(`(?:['‘"]([^'’"]+)['’"]|([^\s:'‘’"]+))(?: for reading|: Cannot (?:open|stat))?: No such file`)
 	// dash runs x+=1 and a[0]=1 as commands: "sh: 1: x+=1: not found".
 	reBashAssign = regexp.MustCompile(`^\S+: (?:(?:line )?\d+: )?([A-Za-z_]\w*(?:\[[^\]]*\]\+?|\+)=).*: not found$`)
 )
@@ -286,7 +287,7 @@ func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 		return missingFile(m[1]), true
 	}
 	if m := reNoSuchFile.FindStringSubmatch(line); m != nil {
-		return missingFile(m[1]), true
+		return missingFile(m[1] + m[2]), true
 	}
 	return Reason{}, false
 }
