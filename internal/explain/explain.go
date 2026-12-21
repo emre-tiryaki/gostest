@@ -189,6 +189,14 @@ var bashisms = map[string]string{
 	"popd":      "use cd (and remember the old directory) instead",
 	"mapfile":   "read lines with a while read loop instead",
 	"readarray": "read lines with a while read loop instead",
+	"builtin":   "call the command directly instead",
+	"caller":    "caller is bash-only and has no POSIX equivalent",
+	"compgen":   "programmable completion only exists in bash",
+	"complete":  "programmable completion only exists in bash",
+	"compopt":   "programmable completion only exists in bash",
+	"dirs":      "use cd (and remember the old directory) instead",
+	"disown":    "start the job with nohup instead",
+	"enable":    "enable is bash-only; builtins cannot be loaded or disabled here",
 }
 
 var (

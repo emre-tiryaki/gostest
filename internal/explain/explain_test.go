@@ -81,6 +81,14 @@ func TestBashismBuiltins(t *testing.T) {
 		"sh: 1: popd: not found":      "cd",
 		"sh: 1: mapfile: not found":   "while read",
 		"sh: 1: readarray: not found": "while read",
+		"sh: 1: builtin: not found":   "directly",
+		"sh: 1: caller: not found":    "caller",
+		"sh: 1: compgen: not found":   "completion",
+		"sh: 1: complete: not found":  "completion",
+		"sh: 1: compopt: not found":   "completion",
+		"sh: 1: dirs: not found":      "cd",
+		"sh: 1: disown: not found":    "nohup",
+		"sh: 1: enable: not found":    "enable",
 		"sh: [[: not found":           "[ ... ]",
 	}
 	for line, hint := range tests {
@@ -528,6 +536,13 @@ func TestMissingCommandsOnlyNewAndUnique(t *testing.T) {
 	got := backend.Result{Stderr: "sh: jq: not found\nsh: fzf: not found\nsh: curl: not found\nsh: fzf: not found\nbash: line 3: curl: command not found\n"}
 	if cmds := MissingCommands(ref, got); !slices.Equal(cmds, []string{"fzf", "curl"}) {
 		t.Errorf("MissingCommands = %q, want [fzf curl]: jq is missing on the host too", cmds)
+	}
+}
+
+func TestMissingCommandsSkipsBashBuiltins(t *testing.T) {
+	got := backend.Result{Stderr: "sh: 1: disown: not found\nsh: 2: builtin: not found\nsh: 3: jq: not found\n"}
+	if cmds := MissingCommands(backend.Result{}, got); !slices.Equal(cmds, []string{"jq"}) {
+		t.Errorf("MissingCommands = %q, want only jq", cmds)
 	}
 }
 
