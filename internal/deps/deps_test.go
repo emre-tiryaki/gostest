@@ -295,6 +295,9 @@ func TestWrapperOptionsWithSeparateValues(t *testing.T) {
 		{"env --split-string='xz -d' f", []string{"env", "xz"}},
 		// An empty -S value leaves the next operand as the command.
 		{"env -S '' xz f", []string{"env", "xz"}},
+		// A lone - is -i.
+		{"env - xz f", []string{"env", "xz"}},
+		{"env - PATH=/bin xz f", []string{"env", "xz"}},
 		{"env --split-string= xz f", []string{"env", "xz"}},
 		{"nice --adjustment 5 gzip", []string{"nice", "gzip"}},
 		{"xargs --max-args 1 curl", []string{"xargs", "curl"}},
@@ -409,6 +412,51 @@ func TestCommandsUtilLinuxWrappers(t *testing.T) {
 	}
 }
 
+func TestCommandsChrootPrlimit(t *testing.T) {
+	tests := map[string][]string{
+		"chroot /srv jq .":                    {"chroot", "jq"},
+		"chroot --userspec bob:bob /srv jq .": {"chroot", "jq"},
+		"chroot --groups=wheel /srv jq .":     {"chroot", "jq"},
+		"chroot --skip-chdir / jq .":          {"chroot", "jq"},
+		// With no command, chroot runs the shell of the new root.
+		"chroot /srv": {"chroot"},
+		// Limits take their value only when attached.
+		"prlimit --nofile=10 curl x":    {"prlimit", "curl"},
+		"prlimit -n10 --nproc curl x":   {"prlimit", "curl"},
+		"prlimit -o RESOURCE,SOFT curl": {"prlimit", "curl"},
+		"prlimit --output SOFT curl":    {"prlimit", "curl"},
+		// The p in an attached -o value is not the -p option.
+		"prlimit -odescription curl": {"prlimit", "curl"},
+		// -p changes the limits of an existing process.
+		"prlimit -p 700 --nofile=10":         {"prlimit"},
+		"prlimit --nofile=10 --pid 700":      {"prlimit"},
+		"prlimit --pid=700 --nofile=10 curl": {"prlimit"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
+func TestCommandsSuCommand(t *testing.T) {
+	tests := map[string][]string{
+		"su -c 'jq .' bob":                {"su", "jq"},
+		"su - bob -c 'gzip f; curl x'":    {"su", "gzip", "curl"},
+		"su --command 'jq .' bob":         {"su", "jq"},
+		"su bob --session-command 'jq .'": {"su", "jq"},
+		"su -c \"$cmd\" bob; tar xf a":    {"su", "tar"},
+		"su bob":                          {"su"},
+		// After --, -c is a user name.
+		"su -- -c 'jq .'": {"su"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsFlockCommand(t *testing.T) {
 	tests := map[string][]string{
 		"flock /tmp/l make": {"flock", "make"},
@@ -439,8 +487,31 @@ func TestCommandsCoproc(t *testing.T) {
 		`coproc NAME ( uname )`:                 {"uname"},
 		`coproc while false; do sleep 1; done`:  {"sleep"},
 		`coproc W while false; do gzip f; done`: {"gzip"},
+		`coproc N (( i++ )); jq .`:              {"jq"},
+		`coproc (( i++ )); jq .`:                {"jq"},
 		// NAME is not a command; only the body is.
 		`coproc curl { tar xf a; }`: {"tar"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
+func TestCommandsWrappingFunctions(t *testing.T) {
+	tests := map[string][]string{
+		// A function that wraps a command of the same name still runs it.
+		`curl() { command curl -fsSL "$@"; }; curl x`:  {"curl"},
+		`jq() { env LC_ALL=C jq "$@"; }; jq .`:         {"env", "jq"},
+		`tar() { sudo -u bob tar "$@"; }; tar xf a`:    {"sudo", "tar"},
+		`alias curl='curl -s'; command curl x`:         {"curl"},
+		`gzip() { time command gzip "$@"; }; gzip f`:   {"gzip"},
+		`sed() { command "$prog" "$@"; }; sed -n 1p f`: nil,
+		// The shell runs the function itself here.
+		`curl() { echo fake; }; curl x`:         nil,
+		`curl() { echo fake; }; time curl x`:    nil,
+		`f() { command ls; }; command ls; f; f`: {"ls"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {

@@ -102,7 +102,7 @@ var shells = set("sh", "bash", "dash", "ash", "ksh", "mksh", "zsh", "posh", "yas
 // package would not make them available.
 var builtins = set(
 	":", ".", "[", "[[", "]]", "alias", "bg", "bind", "break", "builtin", "caller", "cd",
-	"command", "compgen", "complete", "compopt", "continue", "coproc", "declare", "dirs",
+	"command", "compgen", "complete", "compopt", "continue", "declare", "dirs",
 	"disown", "echo", "enable", "eval", "exec", "exit", "export", "false", "fc", "fg",
 	"getopts", "hash", "help", "history", "jobs", "kill", "let", "local", "logout",
 	"mapfile", "popd", "printf", "pushd", "pwd", "read", "readarray", "readonly",
@@ -128,6 +128,7 @@ type wrapper struct {
 }
 
 var wrappers = map[string]wrapper{
+	"chroot":  {longArgOpts: "userspec groups", skipFirst: true},
 	"chrt":    {argOpts: "TPD", longArgOpts: "sched-runtime sched-period sched-deadline", skipFirst: true, noCmdOpts: "p m pid max"},
 	"command": {},
 	"doas":    {argOpts: "uC"},
@@ -137,6 +138,7 @@ var wrappers = map[string]wrapper{
 	"ionice":  {argOpts: "cnp", longArgOpts: "class classdata pid pgid uid"},
 	"nice":    {argOpts: "n", longArgOpts: "adjustment"},
 	"nohup":   {},
+	"prlimit": {argOpts: "po", longArgOpts: "pid output", noCmdOpts: "p pid"},
 	"setsid":  {},
 	"stdbuf":  {argOpts: "ioe", longArgOpts: "input output error"},
 	"sudo":    {argOpts: "ugCDhprtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot"},
@@ -164,9 +166,15 @@ func (w wrapper) takesValue(opt string) bool {
 func (w wrapper) runsNoCommand(opt string) bool {
 	names := strings.Fields(w.noCmdOpts)
 	if long, ok := strings.CutPrefix(opt, "--"); ok {
+		long, _, _ = strings.Cut(long, "=")
 		return slices.Contains(names, long)
 	}
-	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(opt[1:], n) })
+	// Letters after the first option that takes a value are that value.
+	group := opt[1:]
+	if i := strings.IndexAny(group, w.argOpts); i >= 0 {
+		group = group[:i+1]
+	}
+	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(group, n) })
 }
 
 // envSplitString reports whether the env option word opt is -S or
@@ -207,6 +215,9 @@ type result struct {
 	cmds    []string
 	seen    map[string]bool
 	defined map[string]bool // functions and aliases
+	// external are the commands run by a wrapper, which finds them on the
+	// PATH even when a function or alias has the same name.
+	external map[string]bool
 	// checkers are functions that test whether the commands named in
 	// their arguments exist, such as dep_ch() { command -v "$1" || die; }.
 	checkers map[string]bool
@@ -215,7 +226,7 @@ type result struct {
 }
 
 func newResult() *result {
-	return &result{seen: map[string]bool{}, defined: map[string]bool{}, checkers: map[string]bool{}}
+	return &result{seen: map[string]bool{}, defined: map[string]bool{}, external: map[string]bool{}, checkers: map[string]bool{}}
 }
 
 func (r *result) add(name string) {
@@ -235,7 +246,7 @@ func (r *result) file(p string, exec bool) {
 func (r *result) commands() []string {
 	var out []string
 	for _, c := range r.cmds {
-		if !r.defined[c] {
+		if !r.defined[c] || r.external[c] {
 			out = append(out, c)
 		}
 	}
@@ -656,6 +667,7 @@ type parser struct {
 	endOpts  bool   // -- seen
 	shellC   bool   // sh -c seen: the next word is a script
 	inFind   int    // nested find -exec commands
+	external bool   // the next command is run by a wrapper, not by the shell
 }
 
 func (p *parser) run() {
@@ -676,7 +688,7 @@ func (p *parser) run() {
 }
 
 func (p *parser) args(name string) {
-	p.mode, p.cur, p.operands, p.skipNext, p.endOpts, p.shellC = modeArgs, name, 0, false, false, false
+	p.mode, p.cur, p.operands, p.skipNext, p.endOpts, p.shellC, p.external = modeArgs, name, 0, false, false, false, false
 }
 
 func (p *parser) reset(m mode) {
@@ -702,7 +714,7 @@ func (p *parser) compoundStart(i int) bool {
 		return false
 	}
 	switch t.word {
-	case "{", "while", "until", "if", "for", "select", "case", "[[":
+	case "{", "((", "while", "until", "if", "for", "select", "case", "[[":
 		return true
 	}
 	return false
@@ -830,6 +842,9 @@ func (p *parser) command(i int) int {
 		return i + 1
 	}
 	p.res.add(w)
+	if p.external {
+		p.res.external[w] = true
+	}
 	p.args(w)
 	return i + 1
 }
@@ -882,14 +897,15 @@ func (p *parser) arg(i int) int {
 			} else if spec.takesValue(w) {
 				p.skipNext = true
 			}
-		case p.cur == "env" && assignRe.MatchString(w):
+		case p.cur == "env" && (w == "-" || assignRe.MatchString(w)): // env - is env -i
 		case spec.skipFirst && p.operands == 0:
 			p.operands++
 		case t.dynamic:
 			p.args("")
 		default:
-			// The operand is the command to run.
-			p.mode = modeCmd
+			// The operand is the command to run. time is a keyword: the
+			// shell itself runs what follows.
+			p.mode, p.external = modeCmd, p.cur != "time"
 			return i
 		}
 		return i + 1
@@ -936,6 +952,12 @@ func (p *parser) arg(i int) int {
 		// operand only resets a signal.
 		if !t.dynamic {
 			p.res.parse(w)
+		}
+		p.args("")
+	case p.cur == "su" && !p.endOpts && (w == "-c" || w == "--command" || w == "--session-command"):
+		// su -c COMMAND runs COMMAND with the user's shell, as sh -c.
+		if p.isWord(i+1) && !p.toks[i+1].dynamic {
+			p.res.parse(p.toks[i+1].word)
 		}
 		p.args("")
 	case p.cur == "." || p.cur == "source":

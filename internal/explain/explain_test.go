@@ -81,6 +81,14 @@ func TestBashismBuiltins(t *testing.T) {
 		"sh: 1: popd: not found":      "cd",
 		"sh: 1: mapfile: not found":   "while read",
 		"sh: 1: readarray: not found": "while read",
+		"sh: 1: builtin: not found":   "directly",
+		"sh: 1: caller: not found":    "caller",
+		"sh: 1: compgen: not found":   "completion",
+		"sh: 1: complete: not found":  "completion",
+		"sh: 1: compopt: not found":   "completion",
+		"sh: 1: dirs: not found":      "cd",
+		"sh: 1: disown: not found":    "nohup",
+		"sh: 1: enable: not found":    "enable",
 		"sh: [[: not found":           "[ ... ]",
 	}
 	for line, hint := range tests {
@@ -113,6 +121,23 @@ func TestBadSubstitution(t *testing.T) {
 func TestUnexpectedOperator(t *testing.T) {
 	reasons := explainStderr("sh: 1: [: a: unexpected operator\n", 0, 0, dashCtx)
 	mustFind(t, reasons, KindBashism, "==", "=")
+}
+
+func TestBashAssignments(t *testing.T) {
+	tests := map[string]string{
+		"sh: 1: x+=b: not found":          "x+=",
+		"sh: 1: x+=a b: not found":        "x+=",
+		"./x.sh: 3: list[0]=a: not found": "list[0]=",
+		"sh: 1: list[0]+=a: not found":    "list[0]+=",
+		"sh: x+=b: not found":             "x+=",
+	}
+	for line, want := range tests {
+		t.Run(line, func(t *testing.T) {
+			reasons := explainStderr(line+"\n", 0, 127, dashCtx)
+			mustFind(t, reasons, KindBashism, "`"+want+"`", "dash")
+			mustNotFind(t, reasons, KindMissingCommand)
+		})
+	}
 }
 
 func TestSyntaxError(t *testing.T) {
@@ -222,6 +247,15 @@ func TestMissingFile(t *testing.T) {
 		"sh: 1: cannot open config.sh: No such file":                           "config.sh",
 		"sh: can't open 'config.sh': No such file or directory":                "config.sh",
 		"stat: cannot stat '/usr/share/dict/words': No such file or directory": "/usr/share/dict/words",
+		"head: cannot open 'list.txt' for reading: No such file or directory":  "list.txt",
+		"tac: failed to open 'my list' for reading: No such file or directory": "my list",
+		"tar: src: Cannot stat: No such file or directory":                     "src",
+		"tar: a.tar: Cannot open: No such file or directory":                   "a.tar",
+		"cat: 'my file.txt': No such file or directory":                        "my file.txt",
+		"cat: ‘my file.txt’: No such file or directory":                        "my file.txt",
+		"mv: cannot move 'a b' to 'no dir/x': No such file or directory":       "no dir/x",
+		"sed: can't read in.txt: No such file or directory":                    "in.txt",
+		"Can't open perl script \"run.pl\": No such file or directory":         "run.pl",
 	}
 	for line, path := range tests {
 		t.Run(line, func(t *testing.T) {
@@ -518,6 +552,13 @@ func TestMissingCommandsOnlyNewAndUnique(t *testing.T) {
 	}
 }
 
+func TestMissingCommandsSkipsBashBuiltins(t *testing.T) {
+	got := backend.Result{Stderr: "sh: 1: disown: not found\nsh: 2: builtin: not found\nsh: 3: jq: not found\n"}
+	if cmds := MissingCommands(backend.Result{}, got); !slices.Equal(cmds, []string{"jq"}) {
+		t.Errorf("MissingCommands = %q, want only jq", cmds)
+	}
+}
+
 func TestMissingCommandsRejectsUnsafeNames(t *testing.T) {
 	got := MissingCommands(backend.Result{}, backend.Result{Stderr: "sh: $(id): not found\nsh: -x: not found\nsh: a'b: not found\n"})
 	if len(got) != 0 {
@@ -576,6 +617,23 @@ func TestRedirectIntoMissingDirectory(t *testing.T) {
 	} {
 		t.Run(line, func(t *testing.T) {
 			mustFind(t, explainStderr(line+"\n", 0, 2, dashCtx), KindMissingFile, "`"+dir+"`")
+		})
+	}
+}
+
+func TestDashUnsupportedFeatures(t *testing.T) {
+	tests := map[string]string{
+		"sh: 0: Illegal option -o pipefail":                      "-o pipefail",
+		"/bin/sh: 0: Illegal option --":                          "--",
+		"sh: 1: local: -a: bad variable name":                    "local -a",
+		"sh: 1: test: a: unexpected operator":                    "test",
+		`sh: 1: arithmetic expression: expecting primary: "x++"`: "x++",
+		"sh: 1: printf: %q: invalid directive":                   "%q",
+	}
+	for line, want := range tests {
+		t.Run(line, func(t *testing.T) {
+			reasons := explainStderr(line+"\n", 0, 2, dashCtx)
+			mustFind(t, reasons, KindBashism, "`"+want+"`", "dash")
 		})
 	}
 }
