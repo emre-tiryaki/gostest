@@ -189,6 +189,14 @@ var bashisms = map[string]string{
 	"popd":      "use cd (and remember the old directory) instead",
 	"mapfile":   "read lines with a while read loop instead",
 	"readarray": "read lines with a while read loop instead",
+	"builtin":   "call the command directly instead",
+	"caller":    "caller is bash-only and has no POSIX equivalent",
+	"compgen":   "programmable completion only exists in bash",
+	"complete":  "programmable completion only exists in bash",
+	"compopt":   "programmable completion only exists in bash",
+	"dirs":      "use cd (and remember the old directory) instead",
+	"disown":    "start the job with nohup instead",
+	"enable":    "enable is bash-only; builtins cannot be loaded or disabled here",
 }
 
 var (
@@ -200,18 +208,25 @@ var (
 	// dash "sh: 1: x", BusyBox "sh: x" / "./s.sh: line 2: x", "sh: 1: exec: x".
 	// Without a line number, only a shell name may come first.
 	reNotFound = regexp.MustCompile(`^(?:(?:\S*/)?(?:ash|bash|dash|ksh|mksh|sh|zsh|exec)|\S+: (?:line )?\d+)(?:: exec)?: (\S+): not found$`)
-	// dash: "sh: 1: set: Illegal option -o pipefail", "sh: 1: exec: -a: not found".
-	reBuiltinOption = regexp.MustCompile(`: \d+: ([a-z]+): (?:Illegal option (-.+)|(-\S+): not found)$`)
+	// dash: "sh: 1: set: Illegal option -o pipefail", "sh: 1: exec: -a: not found",
+	// "sh: 1: local: -a: bad variable name".
+	reBuiltinOption = regexp.MustCompile(`: \d+: ([a-z]+): (?:Illegal option (-.+)|(-\S+): (?:not found|bad variable name))$`)
 	reBadTrap       = regexp.MustCompile(`^trap: (\S+): bad trap$`)
 	reOption        = regexp.MustCompile(`^(\S+?): (?:invalid|unrecognized|illegal|unknown) option\b(.*)$`)
 	reBadSubst      = regexp.MustCompile(`(?i)bad substitution`)
-	reUnexpectedOp  = regexp.MustCompile(`\[: .*unexpected operator`)
+	reUnexpectedOp  = regexp.MustCompile(`(\[|\btest): .*unexpected operator`)
+	reShellOption   = regexp.MustCompile(`^\S+: 0: Illegal option (-.+)$`)
+	reArithmetic    = regexp.MustCompile(`arithmetic expression: expecting \S+: "(.*)"$`)
+	rePrintf        = regexp.MustCompile(`printf: (%\S*): invalid directive$`)
 	reSyntax        = regexp.MustCompile(`(?i)syntax error:?\s*(.*)$`)
 	reReadOnly      = regexp.MustCompile(`Read-only file system`)
 	rePermission    = regexp.MustCompile(`(?:['‘]([^'’]+)['’]|(\S+)): Permission denied`)
 	reNoDirectory   = regexp.MustCompile(`(?:cannot|can't) create (.+): (?:Directory nonexistent|nonexistent directory)$`)
 	reFileOp        = regexp.MustCompile(`(?:cannot access|cannot open|can't open|cannot stat|can't cd to|cannot touch)\s+['‘"]?([^'’":]+?)['’"]?(?::|$)`)
-	reNoSuchFile    = regexp.MustCompile(`([^\s:'‘’]+)['’]?: No such file`)
+	// head "cannot open 'x' for reading: No such file", tar "x: Cannot stat: No such file".
+	reNoSuchFile = regexp.MustCompile(`(?:['‘"]([^'’"]+)['’"]|([^\s:'‘’"]+))(?: for reading|: Cannot (?:open|stat))?: No such file`)
+	// dash runs x+=1 and a[0]=1 as commands: "sh: 1: x+=1: not found".
+	reBashAssign = regexp.MustCompile(`^\S+: (?:(?:line )?\d+: )?([A-Za-z_]\w*(?:\[[^\]]*\]\+?|\+)=).*: not found$`)
 )
 
 // diagnose finds the cause behind one stderr line. Rules are ordered from
@@ -219,6 +234,9 @@ var (
 func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	if m := reBadInterpreter.FindStringSubmatch(line); m != nil {
 		return Reason{KindMissingInterpreter, fmt.Sprintf("`%s` cannot run: its shebang interpreter `%s` does not exist here", m[1], m[2])}, true
+	}
+	if m := reBashAssign.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the assignment `%s` is run as a command%s: += and array elements are bash/ksh features, use x=\"${x}...\" and plain variables instead", m[1], shellDesc(c))}, true
 	}
 	if m := reBuiltinOption.FindStringSubmatch(line); m != nil {
 		return Reason{KindBashism, fmt.Sprintf("the shell builtin does not support `%s %s`%s", m[1], m[2]+m[3], shellDesc(c))}, true
@@ -237,8 +255,17 @@ func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	if reBadSubst.MatchString(line) {
 		return Reason{KindBashism, "bash-only parameter expansion such as ${var:0:3}, ${var//a/b} or ${var^^} is not supported" + shellDesc(c)}, true
 	}
-	if reUnexpectedOp.MatchString(line) {
-		return Reason{KindBashism, "`[` got an operator it does not know" + shellDesc(c) + "; `==` is a bash extension, POSIX `[` compares strings with `=`"}, true
+	if m := reUnexpectedOp.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("`%s` got an operator it does not know%s; `==` is a bash extension, POSIX `[` compares strings with `=`", m[1], shellDesc(c))}, true
+	}
+	if m := reShellOption.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the shell was started with `%s`, which it does not support%s", m[1], shellDesc(c))}, true
+	}
+	if m := reArithmetic.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the shell cannot evaluate `%s`%s; ++, -- and ** in $(( ... )) are bash extensions", m[1], shellDesc(c))}, true
+	}
+	if m := rePrintf.FindStringSubmatch(line); m != nil {
+		return Reason{KindBashism, fmt.Sprintf("the printf builtin does not support `%s`%s", m[1], shellDesc(c))}, true
 	}
 	if m := reSyntax.FindStringSubmatch(line); m != nil {
 		detail := strings.TrimSpace(m[1])
@@ -260,7 +287,7 @@ func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 		return missingFile(m[1]), true
 	}
 	if m := reNoSuchFile.FindStringSubmatch(line); m != nil {
-		return missingFile(m[1]), true
+		return missingFile(m[1] + m[2]), true
 	}
 	return Reason{}, false
 }
