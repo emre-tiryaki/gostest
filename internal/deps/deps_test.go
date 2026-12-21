@@ -68,6 +68,8 @@ func TestCommands(t *testing.T) {
 		{"alias of itself", "alias grep='grep -E'; alias sudo='sudo '; grep x f; sudo make", []string{"grep", "sudo", "make"}},
 		{"wrappers", "env -i PATH=/bin FOO=1 curl x; exec nginx -g x; nohup node app.js & nice -n 5 gzip f; sudo -u root apt-get update", []string{"env", "curl", "nginx", "nohup", "node", "nice", "gzip", "sudo", "apt-get"}},
 		{"command builtin", "command ls; command -p cat f", []string{"ls", "cat"}},
+		{"chroot and prlimit", "chroot /srv jq .; prlimit --nofile=10 curl x; prlimit -p 42 -o VALUE", []string{"chroot", "jq", "prlimit", "curl"}},
+		{"runuser and setpriv", "runuser -u bob -- jq .; setpriv --reuid=0 jq .; setpriv --dump", []string{"runuser", "jq", "setpriv"}},
 		{"time", "time make", []string{"make"}},
 		{"timeout and xargs", "timeout 5s curl x; find . -name '*.go' | xargs -0 -n1 gofmt -l", []string{"timeout", "curl", "find", "xargs", "gofmt"}},
 		{"find exec", `find . -type f -exec sha256sum {} \; -exec chmod 644 {} +`, []string{"find", "sha256sum", "chmod"}},
