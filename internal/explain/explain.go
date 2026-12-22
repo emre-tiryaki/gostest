@@ -213,9 +213,9 @@ var (
 	reInterop = regexp.MustCompile(`^gostest: (\S+): Windows interop is simulated`)
 	// A Windows program run by its path, which often has spaces: bash
 	// "s.sh: line 2: /mnt/c/x.exe: No such file", dash "s.sh: 2: /mnt/c/x.exe: not found",
-	// "env: '/mnt/c/x.exe': No such file". Tools that only read the file print neither a line
+	// "env: '/mnt/c/x.exe': No such file", with "(os error 2)" from uutils. Tools that only read the file print neither a line
 	// number nor a wrapper's name.
-	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:not found|No such file or directory)$`)
+	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:not found|No such file or directory(?: \(os error 2\))?)$`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
 	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
 	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Cannot find executable '([^'\s]+)'`)
