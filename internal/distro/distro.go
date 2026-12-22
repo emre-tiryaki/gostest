@@ -130,6 +130,10 @@ func validate(d Distro) error {
 	if !d.PackageManager.Valid() {
 		return fmt.Errorf("distro %q: unsupported package manager %q (supported: apt, dnf, apk, pacman, zypper, emerge)", d.Name, d.PackageManager)
 	}
+	// The simulated wslpath relies on options BusyBox realpath lacks.
+	if d.WSL && d.PackageManager == APK {
+		return fmt.Errorf("distro %q: wsl needs GNU coreutils: use an Ubuntu or Debian based image", d.Name)
+	}
 	return nil
 }
 
