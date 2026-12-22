@@ -245,7 +245,7 @@ var (
 // most to least specific; the first that matches wins.
 func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	if m := reInterop.FindStringSubmatch(line); m != nil {
-		return Reason{KindWSL, fmt.Sprintf("`%s` is a Windows program: WSL would run it, but gostest only simulates WSL, so test this part on Windows", m[1])}, true
+		return windowsProgram(m[1]), true
 	}
 	if m := reBadInterpreter.FindStringSubmatch(line); m != nil {
 		return Reason{KindMissingInterpreter, fmt.Sprintf("`%s` cannot run: its shebang interpreter `%s` does not exist here", m[1], m[2])}, true
@@ -341,7 +341,15 @@ func MissingCommands(ref, got backend.Result) []string {
 	return out
 }
 
+func windowsProgram(name string) Reason {
+	return Reason{KindWSL, fmt.Sprintf("`%s` is a Windows program: WSL would run it, but gostest only simulates WSL, so test this part on Windows", name)}
+}
+
 func notFound(name string, c Context) Reason {
+	// Only a few Windows programs have a stand-in that says so itself.
+	if c.WSL && strings.HasSuffix(name, ".exe") {
+		return windowsProgram(name)
+	}
 	if hint, ok := bashisms[name]; ok {
 		return Reason{KindBashism, fmt.Sprintf("`%s` is not available%s: it is a bash/ksh feature, %s", name, shellDesc(c), hint)}
 	}
