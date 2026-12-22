@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/emre-tiryaki/gostest/internal/distro"
@@ -43,6 +44,32 @@ func TestPrepareAddsTheWSLLayer(t *testing.T) {
 	}
 	if n := len(f.callsTo("build")); n != 1 {
 		t.Errorf("%d builds, want the layer to be reused", n)
+	}
+}
+
+// The version is part of the tag: one that misses a change would keep users on
+// the layer of an older gostest.
+func TestWSLVersionCoversTheWholeLayer(t *testing.T) {
+	version := func(steps, name, content string) string {
+		t.Helper()
+		v, err := wslVersion(steps, fstest.MapFS{name: {Data: []byte(content)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	base := version("COPY a /a", "a", "1")
+	if version("COPY a /a", "a", "1") != base {
+		t.Error("the same layer should keep its version")
+	}
+	for change, v := range map[string]string{
+		"steps":        version("COPY a /b", "a", "1"),
+		"file name":    version("COPY a /a", "b", "1"),
+		"file content": version("COPY a /a", "a", "2"),
+	} {
+		if v == base {
+			t.Errorf("a change of the %s should change the version", change)
+		}
 	}
 }
 
@@ -151,6 +178,19 @@ func TestIntegrationWSLWindowsPrograms(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res.ExitCode != 1 || res.Stdout != "" || !strings.HasPrefix(res.Stderr, "gostest: cmd.exe: Windows interop is simulated") {
+		t.Errorf("unexpected result %+v", res)
+	}
+}
+
+// On a host that is WSL itself, the real release is kept.
+func TestIntegrationWSLKeepsARealWSLRelease(t *testing.T) {
+	d := realDocker(t)
+	env := prepare(t, d, wsl, nil)
+	res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: `printf '#!/bin/sh\necho 5.15.1-microsoft-standard-WSL2\n' >/usr/bin/uname; uname -r`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 || res.Stdout != "5.15.1-microsoft-standard-WSL2\n" {
 		t.Errorf("unexpected result %+v", res)
 	}
 }
