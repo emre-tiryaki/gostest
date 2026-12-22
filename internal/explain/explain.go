@@ -226,7 +226,7 @@ var (
 	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Can(?:not|'t) (?:find executable|stat) '([^'\s]+)'`)
 	reWhich          = regexp.MustCompile(`^which: no (\S+) in `)
 	reZshNotFound    = regexp.MustCompile(`command not found: (\S+)`)
-	reCmdNotFound    = regexp.MustCompile(`([^\s'‘’]+)['’]?: command not found`)
+	reCmdNotFound    = regexp.MustCompile(`['‘]?(\S+?)['’]?: command not found`)
 	// dash "sh: 1: x", BusyBox "sh: x" / "./s.sh: line 2: x", "sh: 1: exec: x".
 	// Without a line number, only a shell name may come first.
 	reNotFound = regexp.MustCompile(`^(?:(?:\S*/)?(?:ash|bash|dash|ksh|mksh|sh|zsh|exec)|\S+: (?:line )?\d+)(?:: exec)?: (\S+): not found$`)
