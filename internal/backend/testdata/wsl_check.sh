@@ -14,12 +14,12 @@ check() { # check NAME GOT WANT-PATTERN
 		;;
 	esac
 }
-translate() { # translate OPTION PATH WANT
+translate() { # translate OPTION PATH WANT; echo would interpret backslashes
 	got=$(wslpath "$1" "$2" 2>/dev/null) || got="exit $?"
 	if [ "$got" = "$3" ]; then
-		echo "ok   wslpath $1 $2"
+		printf 'ok   wslpath %s %s\n' "$1" "$2"
 	else
-		echo "FAIL wslpath $1 $2: got '$got', want '$3'"
+		printf "FAIL wslpath %s %s: got '%s', want '%s'\n" "$1" "$2" "$got" "$3"
 		failed=1
 	fi
 }

@@ -10,7 +10,7 @@ usage() {
 	exit 1
 }
 fail() {
-	echo "wslpath: $path" >&2
+	printf 'wslpath: %s\n' "$path" >&2 # echo would interpret backslashes
 	exit 1
 }
 # clean collapses . and .. without following links, keeping a final slash.
