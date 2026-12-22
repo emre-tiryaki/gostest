@@ -34,6 +34,7 @@ func TestBuiltinDistros(t *testing.T) {
 		"gentoo":    {Name: "gentoo", Image: "gentoo/stage3:latest", PackageManager: Emerge},
 		"opensuse":  {Name: "opensuse", Image: "opensuse/tumbleweed:latest", PackageManager: Zypper},
 		"ubuntu":    {Name: "ubuntu", Image: "ubuntu:latest", PackageManager: APT},
+		"wsl":       {Name: "wsl", Image: "ubuntu:latest", PackageManager: APT, WSL: true},
 	}
 	all := r.All()
 	if len(all) != len(want) {
@@ -49,7 +50,7 @@ func TestBuiltinDistros(t *testing.T) {
 func TestAllIsSortedByName(t *testing.T) {
 	r := mustRegistry(t, Distro{Name: "aaa", Image: "x:1", PackageManager: APK})
 	got := names(r.All())
-	want := []string{"aaa", "almalinux", "alpine", "archlinux", "debian", "fedora", "gentoo", "opensuse", "ubuntu"}
+	want := []string{"aaa", "almalinux", "alpine", "archlinux", "debian", "fedora", "gentoo", "opensuse", "ubuntu", "wsl"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("All() = %v, want %v", got, want)
 	}
@@ -195,6 +196,17 @@ func TestParse(t *testing.T) {
 				t.Fatalf("Parse(%q) = %+v, want %+v", tt.spec, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseWSLWithTag(t *testing.T) {
+	d, err := mustRegistry(t).Parse("wsl:22.04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Distro{Name: "wsl:22.04", Image: "ubuntu:22.04", PackageManager: APT, WSL: true}
+	if d != want {
+		t.Fatalf("Parse(wsl:22.04) = %+v, want %+v", d, want)
 	}
 }
 
