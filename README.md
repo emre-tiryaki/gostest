@@ -464,3 +464,7 @@ The project is at an early stage.
 - **distrobox:** lets you enter different distributions, but doesn't compare or report.
 
 What sets `gostest` apart: it runs any command instantly on multiple distributions without writing test files, and shows the difference by comparing the result with a reference.
+
+## License
+
+gostest is released under the [MIT License](LICENSE).
