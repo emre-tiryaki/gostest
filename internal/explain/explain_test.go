@@ -672,6 +672,41 @@ func TestWSLWindowsProgramWithoutStub(t *testing.T) {
 	mustFind(t, explainStderr(stderr, 0, 127, dashCtx), KindMissingCommand, "`clip.exe`")
 }
 
+func TestWSLWindowsProgramByPath(t *testing.T) {
+	const clip, spaced = "/mnt/c/Windows/System32/clip.exe", "/mnt/c/Program Files/a b/x.exe"
+	for _, tt := range []struct{ stderr, program string }{
+		{"./s.sh: line 2: " + clip + ": No such file or directory\n", clip},
+		{"./s.sh: line 2: " + spaced + ": No such file or directory\n", spaced},
+		{"./s.sh: 2: " + clip + ": not found\n", clip},
+		{"./s.sh: 2: " + spaced + ": not found\n", spaced},
+		{"./s.sh: 2: exec: " + spaced + ": not found\n", spaced},
+		{"env: '" + clip + "': No such file or directory\n", clip},
+		{"env: '" + spaced + "': No such file or directory\n", spaced},
+		{"timeout: failed to run command '" + spaced + "': No such file or directory\n", spaced},
+	} {
+		t.Run(tt.stderr, func(t *testing.T) {
+			reasons := explainStderr(tt.stderr, 0, 127, wslCtx)
+			mustFind(t, reasons, KindWSL, "`"+tt.program+"`", "Windows program")
+			mustNotFind(t, reasons, KindMissingFile)
+			mustNotFind(t, reasons, KindMissingInterpreter)
+			mustNotFind(t, explainStderr(tt.stderr, 0, 127, dashCtx), KindWSL)
+		})
+	}
+}
+
+// Reading a missing .exe does not run it, nor does running a Linux program.
+func TestWSLMissingFileIsNotAWindowsProgram(t *testing.T) {
+	for _, stderr := range []string{
+		"cat: /mnt/c/setup.exe: No such file or directory\n",
+		"ls: cannot access '/mnt/c/setup.exe': No such file or directory\n",
+		"./s.sh: line 2: /mnt/c/tools/run.sh: No such file or directory\n",
+	} {
+		reasons := explainStderr(stderr, 0, 1, wslCtx)
+		mustFind(t, reasons, KindMissingFile)
+		mustNotFind(t, reasons, KindWSL)
+	}
+}
+
 func TestWSLKernelRelease(t *testing.T) {
 	ref := backend.Result{Stdout: "7.3.7-arch1-1\n"}
 	got := backend.Result{Stdout: "6.6.87.2-microsoft-standard-WSL2\n"}
