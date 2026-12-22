@@ -127,6 +127,18 @@ func TestIntegrationWSLWindowsPrograms(t *testing.T) {
 	}
 }
 
+func TestIntegrationWSLPathIgnoresPATH(t *testing.T) {
+	d := realDocker(t)
+	env := prepare(t, d, wsl, nil)
+	res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: `PATH=/nonexistent; /usr/bin/wslpath -u 'C:\x'; /usr/bin/wslpath -m /etc/passwd`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 0 || res.Stdout != "/mnt/c/x\n//wsl.localhost/Ubuntu/etc/passwd\n" {
+		t.Errorf("unexpected result %+v", res)
+	}
+}
+
 func TestIntegrationWSLSurvivesProvide(t *testing.T) {
 	d := realDocker(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
