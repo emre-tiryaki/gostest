@@ -653,3 +653,21 @@ func TestDashBuiltinErrors(t *testing.T) {
 		})
 	}
 }
+
+var wslCtx = Context{Distro: "wsl", Shell: "dash", RefShell: "bash", WSL: true}
+
+func TestWSLWindowsProgram(t *testing.T) {
+	reasons := explainStderr("gostest: cmd.exe: Windows interop is simulated, Windows programs cannot run\n", 127, 1, wslCtx)
+	mustFind(t, reasons, KindWSL, "`cmd.exe`", "Windows program")
+	mustNotFind(t, reasons, KindStderr)
+}
+
+func TestWSLKernelRelease(t *testing.T) {
+	ref := backend.Result{Stdout: "7.3.7-arch1-1\n"}
+	got := backend.Result{Stdout: "6.6.87.2-microsoft-standard-WSL2\n"}
+	mustFind(t, explain(ref, got, wslCtx), KindWSL, "uname")
+	mustNotFind(t, explain(ref, got, dashCtx), KindWSL)
+
+	// The host is WSL too: the release is not what differs.
+	mustNotFind(t, explain(backend.Result{Stdout: "6.6.1-microsoft-standard-WSL2\n"}, got, wslCtx), KindWSL)
+}
