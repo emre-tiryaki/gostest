@@ -42,9 +42,8 @@ unc="\\\\wsl.localhost\\$WSL_DISTRO_NAME"
 translate -u 'C:\' /mnt/c/
 translate -u 'C:\Foo\bar' /mnt/c/Foo/bar
 translate -u 'c:/Foo/bar\' /mnt/c/Foo/bar/
-translate -u 'C:\Windows\.\..\Users' /mnt/c/Users
+translate -u 'C:\Windows\..\Users' /mnt/c/Users
 translate -u 'C:\Program Files (x86)\x' '/mnt/c/Program Files (x86)/x'
-translate -u 'foo\bar' foo/bar
 translate -au 'C:\Foo' /mnt/c/Foo
 translate -u "$unc\\home" /home
 translate -u "\\\\wsl\$\\$WSL_DISTRO_NAME\\home" /home
@@ -54,6 +53,11 @@ translate -w /mnt/c/no-such/file 'C:\no-such\file'
 translate -m /mnt/c/no-such/file C:/no-such/file
 translate -w /etc/passwd "$unc\\etc\\passwd"
 translate -w etc/passwd "$unc\\etc\\passwd"
+# Relative paths stay relative, except in the root directory.
+translate -u 'foo\bar' /foo/bar
+translate -w no-such/file "$unc\\no-such\\file"
+cd /tmp || exit 1
+translate -u 'foo\bar' foo/bar
 translate -w no-such/file 'no-such\file'
 translate -x /mnt/c 'exit 1'
 exit $failed

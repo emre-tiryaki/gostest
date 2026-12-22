@@ -15,12 +15,12 @@ clean() {
 	out=$(realpath -ms -- "$1")
 	case $1 in */) out=${out%/}/ ;; esac
 }
-# relative turns out back into a path relative to the working directory.
+# relative turns out back into a path relative to the working directory. As
+# in WSL, paths in the root directory stay absolute.
 relative() {
-	cwd=${PWD%/}
 	case $out in
-	"$cwd" | "$cwd/") out=. ;;
-	"$cwd"/*) out=${out#"$cwd"/} ;;
+	"$PWD" | "$PWD/") out=. ;;
+	"$PWD"/*) out=${out#"$PWD"/} ;;
 	esac
 }
 
