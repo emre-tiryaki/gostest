@@ -368,6 +368,11 @@ func (e *Engine) install(ctx context.Context, opts Options, o *Outcome, missing 
 				continue
 			}
 		}
+		if o.Distro.WSL && strings.HasSuffix(c, ".exe") {
+			// No Linux package has it; looking for one takes a slow
+			// build. explain tells the user about Windows programs.
+			continue
+		}
 		toProvide = append(toProvide, c)
 	}
 	changed = len(next.Mounts) > len(o.Env.Mounts)
