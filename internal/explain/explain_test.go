@@ -670,6 +670,11 @@ func TestWSLWindowsProgramWithoutStub(t *testing.T) {
 
 	// Elsewhere it is a command like any other.
 	mustFind(t, explainStderr(stderr, 0, 127, dashCtx), KindMissingCommand, "`clip.exe`")
+
+	// Windows ignores the case of file names.
+	reasons = explainStderr("/bin/sh: 1: CMD.EXE: not found\n", 0, 127, wslCtx)
+	mustFind(t, reasons, KindWSL, "`CMD.EXE`", "Windows program")
+	mustNotFind(t, reasons, KindMissingCommand)
 }
 
 func TestWSLWindowsProgramByPath(t *testing.T) {
@@ -680,6 +685,7 @@ func TestWSLWindowsProgramByPath(t *testing.T) {
 		{"./s.sh: 2: " + clip + ": not found\n", clip},
 		{"./s.sh: 2: " + spaced + ": not found\n", spaced},
 		{"./s.sh: 2: exec: " + spaced + ": not found\n", spaced},
+		{"./s.sh: 2: /mnt/c/Windows/CLIP.EXE: not found\n", "/mnt/c/Windows/CLIP.EXE"},
 		{"env: '" + clip + "': No such file or directory\n", clip},
 		{"env: '" + spaced + "': No such file or directory\n", spaced},
 		{"timeout: failed to run command '" + spaced + "': No such file or directory\n", spaced},
