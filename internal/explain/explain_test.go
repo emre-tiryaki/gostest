@@ -722,11 +722,28 @@ func TestWSLWindowsProgramByPath(t *testing.T) {
 		{"env: '" + spaced + "': No such file or directory\n", spaced},
 		{"timeout: failed to run command '" + spaced + "': No such file or directory\n", spaced},
 		{"nice: '" + spaced + "': No such file or directory\n", spaced},
-		// The nice of uutils, in Ubuntu since 25.10.
+		// The nice of uutils, in Ubuntu since 26.04.
 		{"nice: " + spaced + ": No such file or directory (os error 2)\n", spaced},
 		{"nohup: failed to run command '" + spaced + "': No such file or directory\n", spaced},
 		{"setsid: failed to execute " + spaced + ": No such file or directory\n", spaced},
 		{"xargs: " + spaced + ": No such file or directory\n", spaced},
+		{"chroot: failed to run command '" + spaced + "': No such file or directory (os error 2)\n", spaced},
+		{"stdbuf: failed to run command '" + spaced + "': No such file or directory\n", spaced},
+		{"chrt: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"flock: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"ionice: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"nsenter: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"prlimit: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"runuser: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"setpriv: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"taskset: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"unshare: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"/usr/bin/time: cannot run " + spaced + ": No such file or directory\n", spaced},
+		{"strace: Can't stat '" + spaced + "': No such file or directory\n", spaced},
+		{"strace: Cannot stat '" + spaced + "': No such file or directory\n", spaced},
+		{"sudo: " + spaced + ": command not found\n", spaced},
+		{"sudo: '" + spaced + "': command not found\n", spaced},
+		{"sudo: 'clip.exe': command not found\n", "clip.exe"},
 	} {
 		t.Run(tt.stderr, func(t *testing.T) {
 			reasons := explainStderr(tt.stderr, 0, 127, wslCtx)
