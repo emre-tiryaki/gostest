@@ -662,6 +662,16 @@ func TestWSLWindowsProgram(t *testing.T) {
 	mustNotFind(t, reasons, KindStderr)
 }
 
+func TestWSLWindowsProgramWithoutStub(t *testing.T) {
+	const stderr = "/bin/sh: 1: clip.exe: not found\n"
+	reasons := explainStderr(stderr, 0, 127, wslCtx)
+	mustFind(t, reasons, KindWSL, "`clip.exe`", "Windows program")
+	mustNotFind(t, reasons, KindMissingCommand)
+
+	// Elsewhere it is a command like any other.
+	mustFind(t, explainStderr(stderr, 0, 127, dashCtx), KindMissingCommand, "`clip.exe`")
+}
+
 func TestWSLKernelRelease(t *testing.T) {
 	ref := backend.Result{Stdout: "7.3.7-arch1-1\n"}
 	got := backend.Result{Stdout: "6.6.87.2-microsoft-standard-WSL2\n"}
