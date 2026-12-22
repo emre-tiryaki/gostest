@@ -139,6 +139,18 @@ func TestIntegrationWSLPathIgnoresPATH(t *testing.T) {
 	}
 }
 
+func TestIntegrationWSLPathErrorKeepsBackslashes(t *testing.T) {
+	d := realDocker(t)
+	env := prepare(t, d, wsl, nil)
+	res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: `wslpath -u '\\srv\new\table'`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `wslpath: \\srv\new\table` + "\n"; res.ExitCode != 1 || res.Stderr != want {
+		t.Errorf("exit %d, stderr %q, want exit 1, %q", res.ExitCode, res.Stderr, want)
+	}
+}
+
 func TestIntegrationWSLSurvivesProvide(t *testing.T) {
 	d := realDocker(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
