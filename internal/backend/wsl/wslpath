@@ -2,6 +2,8 @@
 # gostest: translates paths like the wslpath of WSL.
 # shortcut: every /mnt/<letter> counts as a drive and characters Windows
 # forbids are not escaped, read the mounts if a script depends on it.
+# A real WSL2 also keeps the wrong part of 'C:\Windows\.\..\Users': it prints
+# /mnt/c/Windows/Users, this prints /mnt/c/Users.
 PATH=/usr/bin:/bin
 usage() {
 	echo "usage: wslpath [-a] [-u|-w|-m] PATH" >&2
