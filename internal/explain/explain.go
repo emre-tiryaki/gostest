@@ -217,13 +217,13 @@ var (
 	// number nor a wrapper's name.
 	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:not found|No such file or directory(?: \(os error 2\))?)$`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
-	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
+	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |cannot run |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
 	// uutils does not name the command: "timeout: failed to execute process: No such file".
 	reWrapperUnnamed = regexp.MustCompile(`^(?:\S*/)?(?:(nice): execvp|(stdbuf|timeout): failed to execute process): No such file`)
-	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Cannot find executable '([^'\s]+)'`)
+	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Can(?:not|'t) (?:find executable|stat) '([^'\s]+)'`)
 	reWhich          = regexp.MustCompile(`^which: no (\S+) in `)
 	reZshNotFound    = regexp.MustCompile(`command not found: (\S+)`)
-	reCmdNotFound    = regexp.MustCompile(`(\S+): command not found`)
+	reCmdNotFound    = regexp.MustCompile(`([^\s'‘’]+)['’]?: command not found`)
 	// dash "sh: 1: x", BusyBox "sh: x" / "./s.sh: line 2: x", "sh: 1: exec: x".
 	// Without a line number, only a shell name may come first.
 	reNotFound = regexp.MustCompile(`^(?:(?:\S*/)?(?:ash|bash|dash|ksh|mksh|sh|zsh|exec)|\S+: (?:line )?\d+)(?:: exec)?: (\S+): not found$`)
