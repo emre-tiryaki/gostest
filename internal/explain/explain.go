@@ -218,6 +218,8 @@ var (
 	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:not found|No such file or directory(?: \(os error 2\))?)$`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
 	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
+	// uutils does not name the command: "timeout: failed to execute process: No such file".
+	reWrapperUnnamed = regexp.MustCompile(`^(?:\S*/)?(?:(nice): execvp|(stdbuf|timeout): failed to execute process): No such file`)
 	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Cannot find executable '([^'\s]+)'`)
 	reWhich          = regexp.MustCompile(`^which: no (\S+) in `)
 	reZshNotFound    = regexp.MustCompile(`command not found: (\S+)`)
@@ -266,6 +268,9 @@ func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	}
 	if m := reBadTrap.FindStringSubmatch(line); m != nil {
 		return Reason{KindBashism, fmt.Sprintf("`trap ... %s` is not supported%s", m[1], shellDesc(c))}, true
+	}
+	if m := reWrapperUnnamed.FindStringSubmatch(line); m != nil {
+		return Reason{KindMissingCommand, fmt.Sprintf("the command that `%s` should run does not exist here; the error does not name it", m[1]+m[2])}, true
 	}
 	for _, re := range []*regexp.Regexp{reWrapperMissing, reStraceMissing, reWhich, reZshNotFound, reCmdNotFound, reNotFound} {
 		if m := re.FindStringSubmatch(line); m != nil {
@@ -337,6 +342,9 @@ func MissingCommands(ref, got backend.Result) []string {
 	for _, line := range newLines(ref.Stderr, got.Stderr) {
 		if m := reBadInterpreter.FindStringSubmatch(line); m != nil {
 			add(path.Base(m[2]))
+			continue
+		}
+		if reWrapperUnnamed.MatchString(line) {
 			continue
 		}
 		for _, re := range []*regexp.Regexp{reWrapperMissing, reStraceMissing, reWhich, reZshNotFound, reCmdNotFound, reNotFound} {
