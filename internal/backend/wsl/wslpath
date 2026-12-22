@@ -2,6 +2,7 @@
 # gostest: translates paths like the wslpath of WSL.
 # shortcut: every /mnt/<letter> counts as a drive and characters Windows
 # forbids are not escaped, read the mounts if a script depends on it.
+PATH=/usr/bin:/bin
 usage() {
 	echo "usage: wslpath [-a] [-u|-w|-m] PATH" >&2
 	exit 1
@@ -12,7 +13,7 @@ fail() {
 }
 # clean collapses . and .. without following links, keeping a final slash.
 clean() {
-	out=$(realpath -ms -- "$1")
+	out=$(realpath -ms -- "$1") || exit 1
 	case $1 in */) out=${out%/}/ ;; esac
 }
 # relative turns out back into a path relative to the working directory. As
@@ -57,7 +58,7 @@ fi
 
 if [ -e "$path" ]; then
 	# Paths that exist are resolved, so they are always absolute.
-	out=$(realpath -- "$path")
+	out=$(realpath -- "$path") || exit 1
 	case $path in */) out=${out%/}/ ;; esac
 else
 	case $path in
