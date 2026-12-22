@@ -38,6 +38,7 @@ const (
 	KindTruncated          Kind = "truncated"
 	KindReordered          Kind = "reordered"
 	KindInstalled          Kind = "installed"
+	KindWSL                Kind = "wsl"
 )
 
 // Reason explains one aspect of a difference.
@@ -63,6 +64,8 @@ type Context struct {
 	// MountedInterpreters maps host tools mounted into the target to the
 	// interpreter of their shebang line.
 	MountedInterpreters map[string]string
+	// WSL is set when the target simulates WSL2.
+	WSL bool
 }
 
 // MaxCauses bounds the number of causes derived from stderr.

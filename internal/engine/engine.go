@@ -310,6 +310,7 @@ func (e *Engine) runTarget(ctx context.Context, opts Options, spec backend.Spec,
 		Shell:      o.Env.Shell,
 		RefShell:   e.HostShell,
 		HostLocale: e.HostLocale,
+		WSL:        d.WSL,
 	}
 	for _, m := range o.Env.Mounts {
 		if m.Interpreter != "" {
