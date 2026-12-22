@@ -36,11 +36,10 @@ func wslContext() fs.FS {
 	return sub
 }
 
-// wslVersion identifies the layer: its steps and the contents of its files.
-func wslVersion() (string, error) {
+// wslVersion identifies a layer: its steps and the contents of its files.
+func wslVersion(steps string, files fs.FS) (string, error) {
 	h := sha256.New()
-	h.Write([]byte(wslSteps))
-	files := wslContext()
+	h.Write([]byte(steps))
 	err := fs.WalkDir(files, ".", func(name string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return err

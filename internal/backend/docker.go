@@ -258,7 +258,7 @@ func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string,
 	env := Environment{Distro: dist, Image: dist.Image, ImageID: baseID, Packages: slices.Clone(pkgs)}
 
 	if dist.WSL {
-		version, err := wslVersion()
+		version, err := wslVersion(wslSteps, wslContext())
 		if err != nil {
 			return Environment{}, fmt.Errorf("%s: %w", dist.Name, err)
 		}
