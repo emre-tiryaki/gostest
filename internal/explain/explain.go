@@ -215,7 +215,7 @@ var (
 	// "s.sh: line 2: /mnt/c/x.exe: No such file", dash "s.sh: 2: /mnt/c/x.exe: not found",
 	// "env: '/mnt/c/x.exe': No such file". Tools that only read the file print neither a line
 	// number nor a wrapper's name.
-	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+\.exe)['’]?: (?:not found|No such file or directory)$`)
+	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:not found|No such file or directory)$`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
 	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
 	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Cannot find executable '([^'\s]+)'`)
@@ -355,7 +355,7 @@ func windowsProgram(name string) Reason {
 
 func notFound(name string, c Context) Reason {
 	// Only a few Windows programs have a stand-in that says so itself.
-	if c.WSL && strings.HasSuffix(name, ".exe") {
+	if c.WSL && strings.HasSuffix(strings.ToLower(name), ".exe") {
 		return windowsProgram(name)
 	}
 	if hint, ok := bashisms[name]; ok {
