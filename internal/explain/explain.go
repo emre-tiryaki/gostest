@@ -210,7 +210,12 @@ var bashisms = map[string]string{
 
 var (
 	// Printed by the Windows programs of the simulated wsl target.
-	reInterop        = regexp.MustCompile(`^gostest: (\S+): Windows interop is simulated`)
+	reInterop = regexp.MustCompile(`^gostest: (\S+): Windows interop is simulated`)
+	// A Windows program run by its path, which often has spaces: bash
+	// "s.sh: line 2: /mnt/c/x.exe: No such file", dash "s.sh: 2: /mnt/c/x.exe: not found",
+	// "env: '/mnt/c/x.exe': No such file". Tools that only read the file print neither a line
+	// number nor a wrapper's name.
+	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+\.exe)['’]?: (?:not found|No such file or directory)$`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
 	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
 	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Cannot find executable '([^'\s]+)'`)
@@ -245,6 +250,9 @@ var (
 // most to least specific; the first that matches wins.
 func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	if m := reInterop.FindStringSubmatch(line); m != nil {
+		return windowsProgram(m[1]), true
+	}
+	if m := reWindowsPath.FindStringSubmatch(line); m != nil && c.WSL {
 		return windowsProgram(m[1]), true
 	}
 	if m := reBadInterpreter.FindStringSubmatch(line); m != nil {
