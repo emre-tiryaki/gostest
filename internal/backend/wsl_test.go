@@ -1,0 +1,148 @@
+package backend
+
+import (
+	"context"
+	_ "embed"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/emre-tiryaki/gostest/internal/distro"
+)
+
+var wsl = distro.Distro{Name: "wsl", Image: "ubuntu:latest", PackageManager: distro.APT, WSL: true}
+
+//go:embed testdata/wsl_check.sh
+var wslCheck string
+
+func TestPrepareAddsTheWSLLayer(t *testing.T) {
+	f := newFakeEngine()
+	f.images["ubuntu:latest"] = "sha256:uuu"
+	d := newTestDocker(f)
+	env, err := d.Prepare(context.Background(), wsl, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(env.Image, "gostest/wsl:") {
+		t.Errorf("image = %q, want gostest/wsl:<hash>", env.Image)
+	}
+	// The result cache is keyed by the image ID.
+	if env.ImageID == "sha256:uuu" || env.ImageID != f.images[env.Image] {
+		t.Errorf("image ID = %q, want the one of the layer, not of ubuntu", env.ImageID)
+	}
+	df := f.stdinOf("build")
+	for _, want := range []string{"FROM ubuntu:latest\n", "COPY uname /usr/local/bin/uname\n", "WSL_DISTRO_NAME=Ubuntu", "/mnt/c/Windows/System32"} {
+		if !strings.Contains(df, want) {
+			t.Errorf("Dockerfile should contain %q:\n%s", want, df)
+		}
+	}
+
+	if _, err := d.Prepare(context.Background(), wsl, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.callsTo("build")); n != 1 {
+		t.Errorf("%d builds, want the layer to be reused", n)
+	}
+}
+
+func TestPrepareInstallsPackagesOnTheWSLLayer(t *testing.T) {
+	f := newFakeEngine()
+	f.images["ubuntu:latest"] = "sha256:uuu"
+	env, err := newTestDocker(f).Prepare(context.Background(), wsl, []string{"curl"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	builds, dfs := f.callsTo("build"), f.dockerfiles()
+	if len(builds) != 2 {
+		t.Fatalf("builds = %v, want the layer, then the packages", builds)
+	}
+	layer := argAfter(builds[0], "-t")
+	if !strings.Contains(dfs[1], "FROM "+layer+"\n") || !strings.Contains(dfs[1], "'curl'") {
+		t.Errorf("second Dockerfile = %q, want curl installed on %s", dfs[1], layer)
+	}
+	if env.Image != argAfter(builds[1], "-t") || env.Image == layer {
+		t.Errorf("image = %q, want the one with the packages", env.Image)
+	}
+}
+
+func TestPrepareWSLBuildFailure(t *testing.T) {
+	f := newFakeEngine()
+	f.images["ubuntu:latest"] = "sha256:uuu"
+	f.buildErr = "no space left on device"
+	_, err := newTestDocker(f).Prepare(context.Background(), wsl, nil, false)
+	if err == nil || !strings.Contains(err.Error(), "the WSL simulation") || !strings.Contains(err.Error(), "no space left") {
+		t.Fatalf("err = %v, want it to name the WSL simulation and the cause", err)
+	}
+}
+
+func TestCleanupRemovesTheWSLLayer(t *testing.T) {
+	f := newFakeEngine()
+	f.images["ubuntu:latest"] = "sha256:uuu"
+	d := newTestDocker(f)
+	env, err := d.Prepare(context.Background(), wsl, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Cleanup(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := f.images[env.Image]; ok {
+		t.Errorf("%s was not removed", env.Image)
+	}
+	if _, ok := f.images["ubuntu:latest"]; !ok {
+		t.Error("ubuntu:latest existed before the run and must be kept")
+	}
+}
+
+// The same script passes in a real WSL2 distribution.
+func TestIntegrationWSLLooksLikeWSL(t *testing.T) {
+	d := realDocker(t)
+	for _, tag := range []string{"latest", "22.04"} {
+		t.Run(tag, func(t *testing.T) {
+			t.Parallel()
+			dist := wsl
+			dist.Name, dist.Image = "wsl:"+tag, "ubuntu:"+tag
+			env := prepare(t, d, dist, nil)
+			res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: wslCheck, Timeout: time.Minute})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.ExitCode != 0 || !strings.Contains(res.Stdout, "ok   uname -r\n") {
+				t.Errorf("exit %d\n%s%s", res.ExitCode, res.Stdout, res.Stderr)
+			}
+		})
+	}
+}
+
+func TestIntegrationWSLWindowsPrograms(t *testing.T) {
+	d := realDocker(t)
+	env := prepare(t, d, wsl, nil)
+	res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: "cmd.exe /c ver"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ExitCode != 1 || res.Stdout != "" || !strings.HasPrefix(res.Stderr, "gostest: cmd.exe: Windows interop is simulated") {
+		t.Errorf("unexpected result %+v", res)
+	}
+}
+
+func TestIntegrationWSLSurvivesProvide(t *testing.T) {
+	d := realDocker(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	env, err := d.Provide(ctx, prepare(t, d, wsl, nil), []string{"jq"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(env.Provided, "jq") {
+		t.Fatalf("provided = %v, want jq", env.Provided)
+	}
+	res, err := d.Run(ctx, Spec{Image: env.Image, Command: `jq -n 1; uname -r; echo "$WSL_DISTRO_NAME"`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Stdout != "1\n6.6.87.2-microsoft-standard-WSL2\nUbuntu\n" {
+		t.Errorf("unexpected result %+v", res)
+	}
+}
