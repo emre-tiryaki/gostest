@@ -689,6 +689,12 @@ func TestWSLWindowsProgramByPath(t *testing.T) {
 		{"env: '" + clip + "': No such file or directory\n", clip},
 		{"env: '" + spaced + "': No such file or directory\n", spaced},
 		{"timeout: failed to run command '" + spaced + "': No such file or directory\n", spaced},
+		{"nice: '" + spaced + "': No such file or directory\n", spaced},
+		// The nice of uutils, in Ubuntu since 25.10.
+		{"nice: " + spaced + ": No such file or directory (os error 2)\n", spaced},
+		{"nohup: failed to run command '" + spaced + "': No such file or directory\n", spaced},
+		{"setsid: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"xargs: " + spaced + ": No such file or directory\n", spaced},
 	} {
 		t.Run(tt.stderr, func(t *testing.T) {
 			reasons := explainStderr(tt.stderr, 0, 127, wslCtx)
@@ -718,6 +724,7 @@ func TestWSLKernelRelease(t *testing.T) {
 	got := backend.Result{Stdout: "6.6.87.2-microsoft-standard-WSL2\n"}
 	mustFind(t, explain(ref, got, wslCtx), KindWSL, "uname")
 	mustNotFind(t, explain(ref, got, dashCtx), KindWSL)
+	mustFind(t, explain(backend.Result{}, backend.Result{Stderr: got.Stdout}, wslCtx), KindWSL, "uname")
 
 	// The host is WSL too: the release is not what differs.
 	mustNotFind(t, explain(backend.Result{Stdout: "6.6.1-microsoft-standard-WSL2\n"}, got, wslCtx), KindWSL)
