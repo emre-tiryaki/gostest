@@ -1649,6 +1649,7 @@ func TestAutoInstallSkipsWindowsProgramsOnWSL(t *testing.T) {
 		want   [][]string // commands of each Provide call
 	}{
 		{"only a Windows program", true, "sh: 1: clip.exe: not found\n", nil, nil},
+		{"in capital letters", true, "sh: 1: CMD.EXE: not found\n", nil, nil},
 		{"next to a Linux command", true, "sh: 1: clip.exe: not found\nsh: 1: jq: not found\n", nil, [][]string{{"jq"}}},
 		{"as a dependency", true, "sh: 1: clip.exe: not found\n", []string{"clip.exe"}, nil},
 		{"not on WSL", false, "sh: 1: clip.exe: not found\n", nil, [][]string{{"clip.exe"}}},
