@@ -244,8 +244,8 @@ func randomHex(n int) string {
 // it then adds the simulated WSL layer (see wslSteps) and, when pkgs is not
 // empty, builds a derived image with the packages installed by the distribution's package manager. Derived images
 // are tagged by a hash of the base image ID and the install script, so they
-// are reused until either changes; rebuild forces a fresh build. Finally the
-// image is probed for its /bin/sh.
+// are reused until either changes; rebuild forces a fresh build of the
+// packages. Finally the image is probed for its /bin/sh.
 func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string, rebuild bool) (Environment, error) {
 	script, err := distro.InstallScript(dist.PackageManager, pkgs)
 	if err != nil {
@@ -262,8 +262,11 @@ func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string,
 		if err != nil {
 			return Environment{}, fmt.Errorf("%s: %w", dist.Name, err)
 		}
+		// Never rebuilt: the tag covers all that goes into the layer, and
+		// a new ID would change the tags of the images built on it, leaving
+		// the old ones behind.
 		tag := derivedTag(dist, baseID, version)
-		id, err := d.derive(ctx, dist, env.Image, tag, wslSteps, []string{"the WSL simulation"}, rebuild)
+		id, err := d.derive(ctx, dist, env.Image, tag, wslSteps, []string{"the WSL simulation"}, false)
 		if err != nil {
 			return Environment{}, err
 		}
