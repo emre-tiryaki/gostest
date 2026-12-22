@@ -7,6 +7,7 @@ name: WSL
 on:
   pull_request:
     paths:
+      - .gitattributes
       - .github/workflows/wsl.yml
       - internal/backend/wsl.go
       - internal/backend/wsl/**
@@ -27,8 +28,6 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
-      - name: Keep LF line endings
-        run: git config --global core.autocrlf input
       - uses: actions/checkout@v7
       - uses: Vampire/setup-wsl@v7
         with:
