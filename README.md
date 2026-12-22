@@ -225,7 +225,7 @@ commands run as root, without systemd, and `/mnt/c` is an ordinary directory:
 the permissions and CRLF line endings of Windows drives are not reproduced.
 
 A custom distribution based on Ubuntu or Debian gets the same treatment with
-`"wsl": true`.
+`"wsl": true`. Its image must run as root, like the built-in ones.
 
 ### Configuration
 
