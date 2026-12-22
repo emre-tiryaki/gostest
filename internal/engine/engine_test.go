@@ -1639,3 +1639,39 @@ func TestWSLDifferenceIsExplained(t *testing.T) {
 		t.Errorf("reasons = %+v, want a wsl one", rep.Outcomes[0].Reasons)
 	}
 }
+
+func TestAutoInstallSkipsWindowsProgramsOnWSL(t *testing.T) {
+	tests := []struct {
+		name   string
+		wsl    bool
+		stderr string
+		deps   []string
+		want   [][]string // commands of each Provide call
+	}{
+		{"only a Windows program", true, "sh: 1: clip.exe: not found\n", nil, nil},
+		{"next to a Linux command", true, "sh: 1: clip.exe: not found\nsh: 1: jq: not found\n", nil, [][]string{{"jq"}}},
+		{"as a dependency", true, "sh: 1: clip.exe: not found\n", []string{"clip.exe"}, nil},
+		{"not on WSL", false, "sh: 1: clip.exe: not found\n", nil, [][]string{{"clip.exe"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			host := &fakeHost{result: backend.Result{Stdout: "ok\n"}}
+			c := newFakeContainers()
+			c.results["a:latest"] = backend.Result{Stderr: tt.stderr, ExitCode: 127}
+			ds := distros("a")
+			ds[0].WSL = tt.wsl
+			o := run(t, newEngine(host, c), Options{Command: "x", AutoInstall: true, Dependencies: tt.deps}, ds).Outcomes[0]
+			var got [][]string
+			for _, call := range c.provided() {
+				got = append(got, call.cmds)
+			}
+			if !slices.EqualFunc(got, tt.want, slices.Equal[[]string]) {
+				t.Errorf("Provide calls = %v, want %v", got, tt.want)
+			}
+			explained := slices.ContainsFunc(o.Reasons, func(r explain.Reason) bool { return r.Kind == explain.KindWSL })
+			if explained != tt.wsl {
+				t.Errorf("reasons = %+v, want a wsl one: %v", o.Reasons, tt.wsl)
+			}
+		})
+	}
+}
