@@ -1,0 +1,83 @@
+#!/bin/sh
+# gostest: translates paths like the wslpath of WSL.
+# shortcut: every /mnt/<letter> counts as a drive and characters Windows
+# forbids are not escaped, read the mounts if a script depends on it.
+usage() {
+	echo "usage: wslpath [-a] [-u|-w|-m] PATH" >&2
+	exit 1
+}
+fail() {
+	echo "wslpath: $path" >&2
+	exit 1
+}
+# clean collapses . and .. without following links, keeping a final slash.
+clean() {
+	out=$(realpath -ms -- "$1")
+	case $1 in */) out=${out%/}/ ;; esac
+}
+# relative turns out back into a path relative to the working directory.
+relative() {
+	cwd=${PWD%/}
+	case $out in
+	"$cwd" | "$cwd/") out=. ;;
+	"$cwd"/*) out=${out#"$cwd"/} ;;
+	esac
+}
+
+mode=u abs=
+while getopts :auwm opt; do
+	case $opt in
+	a) abs=1 ;;
+	u | w | m) mode=$opt ;;
+	*) usage ;;
+	esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 1 ] && [ -n "$1" ] || usage
+path=$1
+root=//wsl.localhost/$WSL_DISTRO_NAME
+
+if [ $mode = u ]; then
+	p=$(printf '%s\n' "$path" | tr '\\' /)
+	case $p in
+	[A-Za-z]:/*)
+		clean "/mnt/$(printf '%s' "${p%%:*}" | tr '[:upper:]' '[:lower:]')${p#?:}"
+		;;
+	"$root" | "$root"/*) clean "/${p#"$root"}" ;;
+	"//wsl\$/$WSL_DISTRO_NAME" | "//wsl\$/$WSL_DISTRO_NAME"/*) clean "/${p#"//wsl\$/$WSL_DISTRO_NAME"}" ;;
+	/*) fail ;;
+	*)
+		clean "$PWD/$p"
+		[ "$abs" ] || relative
+		;;
+	esac
+	printf '%s\n' "$out"
+	exit
+fi
+
+if [ -e "$path" ]; then
+	# Paths that exist are resolved, so they are always absolute.
+	out=$(realpath -- "$path")
+	case $path in */) out=${out%/}/ ;; esac
+else
+	case $path in
+	/*) clean "$path" ;;
+	*)
+		clean "$PWD/$path"
+		[ "$abs" ] || relative
+		;;
+	esac
+fi
+case $out in
+/mnt/[a-z] | /mnt/[a-z]/*)
+	rest=${out#/mnt/?}
+	drive=${out#/mnt/}
+	out=$(printf '%s' "${drive%%/*}" | tr '[:lower:]' '[:upper:]'):${rest:-/}
+	;;
+/*) out=$root$out ;;
+esac
+if [ $mode = w ]; then
+	printf '%s\n' "$out" | tr / '\\'
+else
+	printf '%s\n' "$out"
+fi

@@ -20,7 +20,11 @@ var wslFiles embed.FS
 // typical for WSL and breaks scripts that do not quote $PATH. uname only
 // shadows the real one, which a package upgrade would restore.
 const wslSteps = `COPY uname /usr/local/bin/uname
-RUN chmod 755 /usr/local/bin/uname
+COPY wslpath /usr/bin/wslpath
+COPY interop /mnt/c/Windows/System32/cmd.exe
+COPY interop /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+COPY interop /mnt/c/Windows/explorer.exe
+RUN chmod -R a+rX /mnt/c && chmod 755 /usr/local/bin/uname /usr/bin/wslpath /mnt/c/Windows/System32/cmd.exe /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe /mnt/c/Windows/explorer.exe && mkdir -p '/mnt/c/Program Files/PowerShell/7'
 ENV WSL_DISTRO_NAME=Ubuntu WSL_INTEROP=/run/WSL/1_interop PATH="${PATH}:/mnt/c/Windows/System32:/mnt/c/Windows:/mnt/c/Windows/System32/WindowsPowerShell/v1.0:/mnt/c/Program Files/PowerShell/7"`
 
 // wslContext returns the build context of wslSteps.
