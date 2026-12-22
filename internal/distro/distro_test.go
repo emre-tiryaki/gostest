@@ -96,6 +96,7 @@ func TestNewRegistryValidation(t *testing.T) {
 		{"image with bad digest", []Distro{{Name: "mine", Image: "x@sha256:zz", PackageManager: APK}}},
 		{"unknown package manager", []Distro{{Name: "mine", Image: "x:1", PackageManager: "brew"}}},
 		{"empty package manager", []Distro{{Name: "mine", Image: "x:1"}}},
+		{"wsl with apk", []Distro{{Name: "mine", Image: "x:1", PackageManager: APK, WSL: true}}},
 		{"duplicate", []Distro{
 			{Name: "mine", Image: "x:1", PackageManager: APK},
 			{Name: "mine", Image: "x:2", PackageManager: APK},
@@ -117,8 +118,10 @@ func TestNewRegistryAcceptsValidCustom(t *testing.T) {
 		Distro{Name: "rocky9", Image: "rockylinux:9", PackageManager: DNF},
 		Distro{Name: "my.distro_1", Image: "registry.local:5000/team/img@sha256:abc", PackageManager: APT},
 		Distro{Name: "local", Image: "localhost:5000/my_img__x/a-b.c:V1.0_rc-2", PackageManager: APK},
+		Distro{Name: "wsl-debian", Image: "debian:12", PackageManager: APT, WSL: true},
+		Distro{Name: "wsl-fedora", Image: "fedora:41", PackageManager: DNF, WSL: true},
 	)
-	for _, n := range []string{"void-musl", "rocky9", "my.distro_1", "local"} {
+	for _, n := range []string{"void-musl", "rocky9", "my.distro_1", "local", "wsl-debian", "wsl-fedora"} {
 		if _, err := r.Parse(n); err != nil {
 			t.Errorf("Parse(%q): %v", n, err)
 		}
