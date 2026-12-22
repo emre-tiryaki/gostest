@@ -66,6 +66,34 @@ func TestPrepareInstallsPackagesOnTheWSLLayer(t *testing.T) {
 	}
 }
 
+// The tag of the package image depends on the ID of the layer: rebuilding the
+// layer would leave another package image behind on every run.
+func TestPrepareRebuildKeepsTheWSLLayer(t *testing.T) {
+	f := newFakeEngine()
+	f.images["ubuntu:latest"] = "sha256:uuu"
+	d := newTestDocker(f)
+	var images []string
+	for _, rebuild := range []bool{false, true, true} {
+		env, err := d.Prepare(context.Background(), wsl, []string{"curl"}, rebuild)
+		if err != nil {
+			t.Fatal(err)
+		}
+		images = append(images, env.Image)
+	}
+	if images[1] != images[0] || images[2] != images[0] {
+		t.Errorf("images = %v, want rebuilds to replace the same one", images)
+	}
+	builds := f.callsTo("build")
+	if len(builds) != 4 {
+		t.Fatalf("builds = %v, want the layer once and the packages three times", builds)
+	}
+	for _, b := range builds[2:] {
+		if argAfter(b, "-t") != images[0] || !slices.Contains(b, "--no-cache") {
+			t.Errorf("build = %v, want the packages rebuilt with --no-cache", b)
+		}
+	}
+}
+
 func TestPrepareWSLBuildFailure(t *testing.T) {
 	f := newFakeEngine()
 	f.images["ubuntu:latest"] = "sha256:uuu"
