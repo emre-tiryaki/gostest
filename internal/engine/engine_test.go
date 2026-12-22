@@ -1627,3 +1627,15 @@ func TestDependenciesProbeCancelled(t *testing.T) {
 		t.Errorf("Provide calls = %+v after cancellation", calls)
 	}
 }
+
+func TestWSLDifferenceIsExplained(t *testing.T) {
+	host := &fakeHost{result: backend.Result{Stdout: "7.3.7-arch1-1\n"}}
+	c := newFakeContainers()
+	c.results["a:latest"] = backend.Result{Stdout: "6.6.87.2-microsoft-standard-WSL2\n"}
+	ds := distros("a")
+	ds[0].WSL = true
+	rep := run(t, &Engine{Host: host, Containers: c}, Options{Command: "uname -r"}, ds)
+	if !slices.ContainsFunc(rep.Outcomes[0].Reasons, func(r explain.Reason) bool { return r.Kind == explain.KindWSL }) {
+		t.Errorf("reasons = %+v, want a wsl one", rep.Outcomes[0].Reasons)
+	}
+}
