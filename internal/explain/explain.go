@@ -349,13 +349,19 @@ func MissingCommands(ref, got backend.Result) []string {
 	return out
 }
 
+// IsWindowsProgram reports whether name is that of a Windows program, whose
+// case Windows ignores.
+func IsWindowsProgram(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".exe")
+}
+
 func windowsProgram(name string) Reason {
 	return Reason{KindWSL, fmt.Sprintf("`%s` is a Windows program: WSL would run it, but gostest only simulates WSL, so test this part on Windows", name)}
 }
 
 func notFound(name string, c Context) Reason {
 	// Only a few Windows programs have a stand-in that says so itself.
-	if c.WSL && strings.HasSuffix(strings.ToLower(name), ".exe") {
+	if c.WSL && IsWindowsProgram(name) {
 		return windowsProgram(name)
 	}
 	if hint, ok := bashisms[name]; ok {

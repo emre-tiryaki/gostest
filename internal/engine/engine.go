@@ -368,7 +368,7 @@ func (e *Engine) install(ctx context.Context, opts Options, o *Outcome, missing 
 				continue
 			}
 		}
-		if o.Distro.WSL && strings.HasSuffix(strings.ToLower(c), ".exe") {
+		if o.Distro.WSL && explain.IsWindowsProgram(c) {
 			// No Linux package has it; looking for one takes a slow
 			// build. explain tells the user about Windows programs.
 			continue
