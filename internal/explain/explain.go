@@ -71,6 +71,9 @@ type Context struct {
 // MaxCauses bounds the number of causes derived from stderr.
 const MaxCauses = 10
 
+// wslRelease is part of the kernel release of WSL2.
+const wslRelease = "microsoft-standard-WSL2"
+
 // maxLines bounds how many new stderr lines are analysed.
 const maxLines = 500
 
@@ -117,6 +120,9 @@ func Explain(ref, got backend.Result, cmp compare.Comparison, c Context) []Reaso
 	}
 	if !cmp.ExitCodeMatch && !got.TimedOut && !ref.TimedOut {
 		add(Reason{KindExitCode, exitMessage(got.ExitCode, ref.ExitCode)})
+	}
+	if c.WSL && strings.Contains(got.Stdout+got.Stderr, wslRelease) && !strings.Contains(ref.Stdout+ref.Stderr, wslRelease) {
+		add(Reason{KindWSL, "the output contains the WSL2 kernel release that uname reports here; on the host it reports another kernel"})
 	}
 	if !cmp.StdoutMatch {
 		if compare.SameLines(ref.Stdout, got.Stdout) {
@@ -203,6 +209,8 @@ var bashisms = map[string]string{
 }
 
 var (
+	// Printed by the Windows programs of the simulated wsl target.
+	reInterop        = regexp.MustCompile(`^gostest: (\S+): Windows interop is simulated`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
 	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
 	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Cannot find executable '([^'\s]+)'`)
@@ -236,6 +244,9 @@ var (
 // diagnose finds the cause behind one stderr line. Rules are ordered from
 // most to least specific; the first that matches wins.
 func diagnose(line string, c Context, busybox bool) (Reason, bool) {
+	if m := reInterop.FindStringSubmatch(line); m != nil {
+		return Reason{KindWSL, fmt.Sprintf("`%s` is a Windows program: WSL would run it, but gostest only simulates WSL, so test this part on Windows", m[1])}, true
+	}
 	if m := reBadInterpreter.FindStringSubmatch(line); m != nil {
 		return Reason{KindMissingInterpreter, fmt.Sprintf("`%s` cannot run: its shebang interpreter `%s` does not exist here", m[1], m[2])}, true
 	}
