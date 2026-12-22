@@ -141,7 +141,6 @@ var wrappers = map[string]wrapper{
 	"runuser": {argOpts: "ugGcs", longArgOpts: "user group supp-group shell command session-command"},
 	"setpriv": {longArgOpts: "reuid regid ruid rgid groups inh-caps ambient-caps bounding-set securebits pdeathsig selinux-label apparmor-profile landlock-access", noCmdOpts: "d dump"},
 	"nohup":   {},
-	"prlimit": {argOpts: "po", longArgOpts: "pid output", noCmdOpts: "p pid"},
 	"setsid":  {},
 	"stdbuf":  {argOpts: "ioe", longArgOpts: "input output error"},
 	"sudo":    {argOpts: "ugCDhprtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot"},
