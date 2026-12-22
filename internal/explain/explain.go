@@ -208,16 +208,19 @@ var bashisms = map[string]string{
 	"enable":    "enable is bash-only; builtins cannot be loaded or disabled here",
 }
 
+// wrapperError starts the error of a program that cannot run the command it is given.
+const wrapperError = `(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |cannot run |failed to (?:run command|execute) )?`
+
 var (
 	// Printed by the Windows programs of the simulated wsl target.
 	reInterop = regexp.MustCompile(`^gostest: (\S+): Windows interop is simulated`)
 	// A Windows program run by its path, which often has spaces: bash
 	// "s.sh: line 2: /mnt/c/x.exe: No such file", dash "s.sh: 2: /mnt/c/x.exe: not found",
-	// "env: '/mnt/c/x.exe': No such file", with "(os error 2)" from uutils. Tools that only read the file print neither a line
-	// number nor a wrapper's name.
-	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+(?:: exec)?|(?:\S*/)?(?:env|nice|nohup|setsid|timeout|xargs)(?:: failed to (?:run command|execute))?):? ['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:not found|No such file or directory(?: \(os error 2\))?)$`)
+	// "env: '/mnt/c/x.exe': No such file", with "(os error 2)" from uutils. Tools that
+	// only read the file print neither a line number nor a wrapper's name.
+	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+: (?:exec: )?|` + wrapperError + `|sudo: |strace: Can(?:not|'t) stat )['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:(?:command )?not found|No such file or directory(?: \(os error 2\))?)$`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
-	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |cannot run |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
+	reWrapperMissing = regexp.MustCompile(`^` + wrapperError + `['‘]?([^'’:\s]+)['’]?: No such file`)
 	// uutils does not name the command: "timeout: failed to execute process: No such file".
 	reWrapperUnnamed = regexp.MustCompile(`^(?:\S*/)?(?:(nice): execvp|(stdbuf|timeout): failed to execute process): No such file`)
 	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Can(?:not|'t) (?:find executable|stat) '([^'\s]+)'`)
