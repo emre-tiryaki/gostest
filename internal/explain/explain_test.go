@@ -544,6 +544,30 @@ func TestMissingCommands(t *testing.T) {
 	}
 }
 
+// The timeout and stdbuf of uutils, and its nice in Ubuntu 25.10, do not name the command.
+func TestWrapperErrorWithoutCommandName(t *testing.T) {
+	for line, wrapper := range map[string]string{
+		"timeout: failed to execute process: No such file or directory (os error 2)":          "timeout",
+		"/usr/bin/timeout: failed to execute process: No such file or directory (os error 2)": "timeout",
+		"stdbuf: failed to execute process: No such file or directory":                        "stdbuf",
+		"nice: execvp: No such file or directory (os error 2)":                                "nice",
+	} {
+		t.Run(line, func(t *testing.T) {
+			got := backend.Result{Stderr: line + "\n"}
+			if cmds := MissingCommands(backend.Result{}, got); len(cmds) != 0 {
+				t.Errorf("MissingCommands = %q, want none", cmds)
+			}
+			reasons := explainStderr(got.Stderr, 0, 127, dashCtx)
+			mustFind(t, reasons, KindMissingCommand, "`"+wrapper+"`", "does not name")
+			for _, r := range reasons {
+				if strings.Contains(r.Message, "`process`") || strings.Contains(r.Message, "`execvp`") {
+					t.Errorf("not a command: %s", r.Message)
+				}
+			}
+		})
+	}
+}
+
 func TestMissingCommandsOnlyNewAndUnique(t *testing.T) {
 	ref := backend.Result{Stderr: "sh: jq: not found\n"}
 	got := backend.Result{Stderr: "sh: jq: not found\nsh: fzf: not found\nsh: curl: not found\nsh: fzf: not found\nbash: line 3: curl: command not found\n"}
