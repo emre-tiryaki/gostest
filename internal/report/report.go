@@ -194,7 +194,13 @@ func shell(s string) string {
 	return s
 }
 
-func shellColumn(o engine.Outcome) string { return "/bin/sh = " + shell(o.Env.Shell) }
+func shellColumn(o engine.Outcome) string {
+	column := "/bin/sh = " + shell(o.Env.Shell)
+	if o.Distro.WSL {
+		column += " (WSL2, simulated)"
+	}
+	return column
+}
 
 func exitText(r backend.Result) string {
 	if r.TimedOut {

@@ -34,6 +34,7 @@ func TestBuiltinDistros(t *testing.T) {
 		"gentoo":    {Name: "gentoo", Image: "gentoo/stage3:latest", PackageManager: Emerge},
 		"opensuse":  {Name: "opensuse", Image: "opensuse/tumbleweed:latest", PackageManager: Zypper},
 		"ubuntu":    {Name: "ubuntu", Image: "ubuntu:latest", PackageManager: APT},
+		"wsl":       {Name: "wsl", Image: "ubuntu:latest", PackageManager: APT, WSL: true},
 	}
 	all := r.All()
 	if len(all) != len(want) {
@@ -49,7 +50,7 @@ func TestBuiltinDistros(t *testing.T) {
 func TestAllIsSortedByName(t *testing.T) {
 	r := mustRegistry(t, Distro{Name: "aaa", Image: "x:1", PackageManager: APK})
 	got := names(r.All())
-	want := []string{"aaa", "almalinux", "alpine", "archlinux", "debian", "fedora", "gentoo", "opensuse", "ubuntu"}
+	want := []string{"aaa", "almalinux", "alpine", "archlinux", "debian", "fedora", "gentoo", "opensuse", "ubuntu", "wsl"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("All() = %v, want %v", got, want)
 	}
@@ -95,6 +96,7 @@ func TestNewRegistryValidation(t *testing.T) {
 		{"image with bad digest", []Distro{{Name: "mine", Image: "x@sha256:zz", PackageManager: APK}}},
 		{"unknown package manager", []Distro{{Name: "mine", Image: "x:1", PackageManager: "brew"}}},
 		{"empty package manager", []Distro{{Name: "mine", Image: "x:1"}}},
+		{"wsl with apk", []Distro{{Name: "mine", Image: "x:1", PackageManager: APK, WSL: true}}},
 		{"duplicate", []Distro{
 			{Name: "mine", Image: "x:1", PackageManager: APK},
 			{Name: "mine", Image: "x:2", PackageManager: APK},
@@ -116,8 +118,10 @@ func TestNewRegistryAcceptsValidCustom(t *testing.T) {
 		Distro{Name: "rocky9", Image: "rockylinux:9", PackageManager: DNF},
 		Distro{Name: "my.distro_1", Image: "registry.local:5000/team/img@sha256:abc", PackageManager: APT},
 		Distro{Name: "local", Image: "localhost:5000/my_img__x/a-b.c:V1.0_rc-2", PackageManager: APK},
+		Distro{Name: "wsl-debian", Image: "debian:12", PackageManager: APT, WSL: true},
+		Distro{Name: "wsl-fedora", Image: "fedora:41", PackageManager: DNF, WSL: true},
 	)
-	for _, n := range []string{"void-musl", "rocky9", "my.distro_1", "local"} {
+	for _, n := range []string{"void-musl", "rocky9", "my.distro_1", "local", "wsl-debian", "wsl-fedora"} {
 		if _, err := r.Parse(n); err != nil {
 			t.Errorf("Parse(%q): %v", n, err)
 		}
@@ -195,6 +199,17 @@ func TestParse(t *testing.T) {
 				t.Fatalf("Parse(%q) = %+v, want %+v", tt.spec, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestParseWSLWithTag(t *testing.T) {
+	d, err := mustRegistry(t).Parse("wsl:22.04")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Distro{Name: "wsl:22.04", Image: "ubuntu:22.04", PackageManager: APT, WSL: true}
+	if d != want {
+		t.Fatalf("Parse(wsl:22.04) = %+v, want %+v", d, want)
 	}
 }
 

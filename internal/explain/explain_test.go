@@ -180,6 +180,10 @@ func TestMissingCommand(t *testing.T) {
 		"chroot: failed to run command 'jq': No such file or directory":           "jq",
 		"nsenter: failed to execute jq: No such file or directory":                "jq",
 		"strace: Cannot find executable 'jq'":                                     "jq",
+		"strace: Can't stat 'jq': No such file or directory":                      "jq",
+		"/usr/bin/time: cannot run jq: No such file or directory":                 "jq",
+		"sudo: 'jq': command not found":                                           "jq",
+		"bash: line 1: don't: command not found":                                  "don't",
 		"/usr/bin/timeout: failed to run command 'jq': No such file or directory": "jq",
 		"/usr/bin/env: 'python3': No such file or directory":                      "python3",
 		"which: no fzf in (/usr/bin:/bin)":                                        "fzf",
@@ -517,6 +521,12 @@ func TestMissingCommands(t *testing.T) {
 		"chroot: failed to run command 'jq': No such file or directory":            {"jq"},
 		"nsenter: failed to execute jq: No such file or directory":                 {"jq"},
 		"strace: Cannot find executable 'jq'":                                      {"jq"},
+		"strace: Can't stat 'jq': No such file or directory":                       {"jq"},
+		"/usr/bin/time: cannot run jq: No such file or directory":                  {"jq"},
+		"nice: jq: No such file or directory (os error 2)":                         {"jq"},
+		"sudo: jq: command not found":                                              {"jq"},
+		"sudo: 'jq': command not found":                                            {"jq"},
+		"bash: line 1: don't: command not found":                                   nil,
 		"/usr/bin/nohup: failed to run command 'jq': No such file or directory":    {"jq"},
 		"/usr/bin/xargs: cannot open input file 'list': No such file or directory": nil,
 		"timeout: failed to run command './run.sh': No such file or directory":     nil,
@@ -539,6 +549,30 @@ func TestMissingCommands(t *testing.T) {
 			got := MissingCommands(backend.Result{}, backend.Result{Stderr: line + "\n"})
 			if !slices.Equal(got, want) {
 				t.Errorf("MissingCommands = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// The timeout and stdbuf of uutils, and its nice in Ubuntu 25.10, do not name the command.
+func TestWrapperErrorWithoutCommandName(t *testing.T) {
+	for line, wrapper := range map[string]string{
+		"timeout: failed to execute process: No such file or directory (os error 2)":          "timeout",
+		"/usr/bin/timeout: failed to execute process: No such file or directory (os error 2)": "timeout",
+		"stdbuf: failed to execute process: No such file or directory":                        "stdbuf",
+		"nice: execvp: No such file or directory (os error 2)":                                "nice",
+	} {
+		t.Run(line, func(t *testing.T) {
+			got := backend.Result{Stderr: line + "\n"}
+			if cmds := MissingCommands(backend.Result{}, got); len(cmds) != 0 {
+				t.Errorf("MissingCommands = %q, want none", cmds)
+			}
+			reasons := explainStderr(got.Stderr, 0, 127, dashCtx)
+			mustFind(t, reasons, KindMissingCommand, "`"+wrapper+"`", "does not name")
+			for _, r := range reasons {
+				if strings.Contains(r.Message, "`process`") || strings.Contains(r.Message, "`execvp`") {
+					t.Errorf("not a command: %s", r.Message)
+				}
 			}
 		})
 	}
@@ -652,4 +686,97 @@ func TestDashBuiltinErrors(t *testing.T) {
 			mustNotFind(t, reasons, KindMissingCommand)
 		})
 	}
+}
+
+var wslCtx = Context{Distro: "wsl", Shell: "dash", RefShell: "bash", WSL: true}
+
+func TestWSLWindowsProgram(t *testing.T) {
+	reasons := explainStderr("gostest: cmd.exe: Windows interop is simulated, Windows programs cannot run\n", 127, 1, wslCtx)
+	mustFind(t, reasons, KindWSL, "`cmd.exe`", "Windows program")
+	mustNotFind(t, reasons, KindStderr)
+}
+
+func TestWSLWindowsProgramWithoutStub(t *testing.T) {
+	const stderr = "/bin/sh: 1: clip.exe: not found\n"
+	reasons := explainStderr(stderr, 0, 127, wslCtx)
+	mustFind(t, reasons, KindWSL, "`clip.exe`", "Windows program")
+	mustNotFind(t, reasons, KindMissingCommand)
+
+	// Elsewhere it is a command like any other.
+	mustFind(t, explainStderr(stderr, 0, 127, dashCtx), KindMissingCommand, "`clip.exe`")
+
+	// Windows ignores the case of file names.
+	reasons = explainStderr("/bin/sh: 1: CMD.EXE: not found\n", 0, 127, wslCtx)
+	mustFind(t, reasons, KindWSL, "`CMD.EXE`", "Windows program")
+	mustNotFind(t, reasons, KindMissingCommand)
+}
+
+func TestWSLWindowsProgramByPath(t *testing.T) {
+	const clip, spaced = "/mnt/c/Windows/System32/clip.exe", "/mnt/c/Program Files/a b/x.exe"
+	for _, tt := range []struct{ stderr, program string }{
+		{"./s.sh: line 2: " + clip + ": No such file or directory\n", clip},
+		{"./s.sh: line 2: " + spaced + ": No such file or directory\n", spaced},
+		{"./s.sh: 2: " + clip + ": not found\n", clip},
+		{"./s.sh: 2: " + spaced + ": not found\n", spaced},
+		{"./s.sh: 2: exec: " + spaced + ": not found\n", spaced},
+		{"./s.sh: 2: /mnt/c/Windows/CLIP.EXE: not found\n", "/mnt/c/Windows/CLIP.EXE"},
+		{"env: '" + clip + "': No such file or directory\n", clip},
+		{"env: '" + spaced + "': No such file or directory\n", spaced},
+		{"timeout: failed to run command '" + spaced + "': No such file or directory\n", spaced},
+		{"nice: '" + spaced + "': No such file or directory\n", spaced},
+		// The nice of uutils, in Ubuntu since 26.04.
+		{"nice: " + spaced + ": No such file or directory (os error 2)\n", spaced},
+		{"nohup: failed to run command '" + spaced + "': No such file or directory\n", spaced},
+		{"setsid: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"xargs: " + spaced + ": No such file or directory\n", spaced},
+		{"chroot: failed to run command '" + spaced + "': No such file or directory (os error 2)\n", spaced},
+		{"stdbuf: failed to run command '" + spaced + "': No such file or directory\n", spaced},
+		{"chrt: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"flock: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"ionice: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"nsenter: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"prlimit: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"runuser: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"setpriv: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"taskset: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"unshare: failed to execute " + spaced + ": No such file or directory\n", spaced},
+		{"/usr/bin/time: cannot run " + spaced + ": No such file or directory\n", spaced},
+		{"strace: Can't stat '" + spaced + "': No such file or directory\n", spaced},
+		{"strace: Cannot stat '" + spaced + "': No such file or directory\n", spaced},
+		{"sudo: " + spaced + ": command not found\n", spaced},
+		{"sudo: '" + spaced + "': command not found\n", spaced},
+		{"sudo: 'clip.exe': command not found\n", "clip.exe"},
+	} {
+		t.Run(tt.stderr, func(t *testing.T) {
+			reasons := explainStderr(tt.stderr, 0, 127, wslCtx)
+			mustFind(t, reasons, KindWSL, "`"+tt.program+"`", "Windows program")
+			mustNotFind(t, reasons, KindMissingFile)
+			mustNotFind(t, reasons, KindMissingInterpreter)
+			mustNotFind(t, explainStderr(tt.stderr, 0, 127, dashCtx), KindWSL)
+		})
+	}
+}
+
+// Reading a missing .exe does not run it, nor does running a Linux program.
+func TestWSLMissingFileIsNotAWindowsProgram(t *testing.T) {
+	for _, stderr := range []string{
+		"cat: /mnt/c/setup.exe: No such file or directory\n",
+		"ls: cannot access '/mnt/c/setup.exe': No such file or directory\n",
+		"./s.sh: line 2: /mnt/c/tools/run.sh: No such file or directory\n",
+	} {
+		reasons := explainStderr(stderr, 0, 1, wslCtx)
+		mustFind(t, reasons, KindMissingFile)
+		mustNotFind(t, reasons, KindWSL)
+	}
+}
+
+func TestWSLKernelRelease(t *testing.T) {
+	ref := backend.Result{Stdout: "7.3.7-arch1-1\n"}
+	got := backend.Result{Stdout: "6.6.87.2-microsoft-standard-WSL2\n"}
+	mustFind(t, explain(ref, got, wslCtx), KindWSL, "uname")
+	mustNotFind(t, explain(ref, got, dashCtx), KindWSL)
+	mustFind(t, explain(backend.Result{}, backend.Result{Stderr: got.Stdout}, wslCtx), KindWSL, "uname")
+
+	// The host is WSL too: the release is not what differs.
+	mustNotFind(t, explain(backend.Result{Stdout: "6.6.1-microsoft-standard-WSL2\n"}, got, wslCtx), KindWSL)
 }

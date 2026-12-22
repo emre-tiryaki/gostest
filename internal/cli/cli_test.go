@@ -887,7 +887,7 @@ func TestListDistros(t *testing.T) {
 			if !isDefault {
 				t.Errorf("default distro not marked: %q", l)
 			}
-		case "gentoo", "mine", "opensuse", "almalinux":
+		case "gentoo", "mine", "opensuse", "almalinux", "wsl":
 			if isDefault {
 				t.Errorf("non-default distro marked: %q", l)
 			}

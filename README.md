@@ -101,7 +101,7 @@ The script is broken under dash, yet the exit code is still 0. A tool that only 
 
 ## Scope and limits
 
-- Only **Linux distributions** are targeted. macOS and Windows cannot be tested with containers.
+- Only **Linux distributions** are targeted. macOS and Windows cannot be tested with containers; WSL2 is [simulated](#simulated-wsl).
 - Actually opening GUI applications (e.g. video players), systemd/journald and kernel-dependent behaviour cannot be tested with the default Docker backend.
 - The result of network-dependent commands may change with the current state of external services. This can cause result differences unrelated to environment differences.
 
@@ -200,7 +200,32 @@ container engine could not run, `130` interrupted.
 | ubuntu | `ubuntu:latest` | apt | ✓ |
 | almalinux | `almalinux:latest` | dnf | |
 | gentoo | `gentoo/stage3:latest` | emerge | |
+| wsl | `ubuntu:latest` + [simulated WSL2](#simulated-wsl) | apt | |
 | opensuse (`suse`) | `opensuse/tumbleweed:latest` | zypper | |
+
+### Simulated WSL
+
+`gostest -d wsl ./install.sh` tests a script against what makes WSL2
+different from the Ubuntu it is based on (`wsl:22.04` selects the release):
+
+- `uname -r` and `uname -a` report a WSL2 kernel release, and
+  `WSL_DISTRO_NAME` and `WSL_INTEROP` are set, so scripts that detect WSL take
+  that path;
+- Windows directories are at the end of `PATH`, one of them with a space
+  (`/mnt/c/Program Files/...`), which breaks scripts that do not quote `$PATH`;
+- `wslpath` translates paths (`C:\Users` ↔ `/mnt/c/Users`);
+- `cmd.exe`, `powershell.exe` and `explorer.exe` exist but print an error and
+  exit 1, because Windows programs cannot run in a container.
+
+It is a container, not WSL. These still show the host's kernel, so scripts
+that detect WSL through them do **not** see it: `/proc/version`,
+`/proc/sys/kernel/osrelease`, `/usr/bin/uname` called by its full path, and
+programs that ask the kernel directly (Python's `platform.release()`). The
+commands run as root, without systemd, and `/mnt/c` is an ordinary directory:
+the permissions and CRLF line endings of Windows drives are not reproduced.
+
+A custom distribution based on Ubuntu or Debian gets the same treatment with
+`"wsl": true`. Its image must run as root, like the built-in ones.
 
 ### Configuration
 
@@ -368,6 +393,7 @@ stderr lines and the exit code and reports the likely cause:
 - missing files, permission errors and writes to the read-only mount
 - timeouts, signals and exit code meanings (126, 127, 128+n)
 - *silent failures*: errors were printed but the exit code is still 0
+- Windows programs and the kernel release in the simulated `wsl` target
 - output that only differs in line order, with the host locale (see below)
 
 ### Locale and sort order

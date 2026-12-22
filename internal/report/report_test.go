@@ -474,3 +474,22 @@ func TestJSONMounts(t *testing.T) {
 		t.Errorf("an environment without mounts should omit them:\n%s", b.String())
 	}
 }
+
+func TestTextMarksWSLAsSimulated(t *testing.T) {
+	rep := engine.Report{Command: "x", Outcomes: []engine.Outcome{
+		{Distro: distro.Distro{Name: "ubuntu"}, Status: engine.Pass, Env: backend.Environment{Shell: "dash"}},
+		{Distro: distro.Distro{Name: "wsl", WSL: true}, Status: engine.Pass, Env: backend.Environment{Shell: "dash"}},
+	}}
+	var out strings.Builder
+	if err := Text(&out, rep, TextOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for l := range strings.SplitSeq(out.String(), "\n") {
+		if strings.HasPrefix(l, "PASS") && strings.Contains(l, "/bin/sh = dash (WSL2, simulated)") != strings.Contains(l, " wsl ") {
+			t.Errorf("only wsl should be marked as simulated: %q", l)
+		}
+	}
+	if !strings.Contains(out.String(), "(WSL2, simulated)") {
+		t.Errorf("wsl is not marked as simulated:\n%s", out.String())
+	}
+}

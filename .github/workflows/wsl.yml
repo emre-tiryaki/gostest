@@ -1,0 +1,38 @@
+name: WSL
+
+# Runs the check that the simulated wsl target passes in a real WSL2, to
+# notice when the simulation is wrong or WSL changes. It is separate from
+# CI and not meant to be a required check: WSL2 on hosted runners depends
+# on nested virtualization, which GitHub does not officially support.
+on:
+  pull_request:
+    paths:
+      - .gitattributes
+      - .github/workflows/wsl.yml
+      - internal/backend/wsl.go
+      - internal/backend/wsl/**
+      - internal/backend/testdata/wsl_check.sh
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-wsl2:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Vampire/setup-wsl@v7
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+      - name: Check what scripts observe in WSL2
+        shell: wsl-bash {0}
+        run: sh internal/backend/testdata/wsl_check.sh

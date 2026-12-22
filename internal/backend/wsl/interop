@@ -1,0 +1,4 @@
+#!/bin/sh
+# gostest: stands in for a Windows program. explain recognizes this message.
+echo "gostest: ${0##*/}: Windows interop is simulated, Windows programs cannot run" >&2
+exit 1

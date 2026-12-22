@@ -25,7 +25,7 @@ func writeConfig(t *testing.T, content string) string {
 func TestLoadFull(t *testing.T) {
 	p := writeConfig(t, `{
 		"distros": ["alpine", "ubuntu:22.04", "mine"],
-		"custom_distros": [{"name": "mine", "image": "registry.local/mine:1", "package_manager": "apk"}],
+		"custom_distros": [{"name": "mine", "image": "registry.local/mine:1", "package_manager": "apt", "wsl": true}],
 		"packages": ["curl", "alpine=bash"],
 		"concurrency": 3,
 		"timeout": "90s",
@@ -42,7 +42,7 @@ func TestLoadFull(t *testing.T) {
 	}
 	want := Config{
 		Distros:       []string{"alpine", "ubuntu:22.04", "mine"},
-		CustomDistros: []distro.Distro{{Name: "mine", Image: "registry.local/mine:1", PackageManager: distro.APK}},
+		CustomDistros: []distro.Distro{{Name: "mine", Image: "registry.local/mine:1", PackageManager: distro.APT, WSL: true}},
 		Packages:      []string{"curl", "alpine=bash"},
 		Concurrency:   new(3),
 		Timeout:       &Duration{90 * time.Second},

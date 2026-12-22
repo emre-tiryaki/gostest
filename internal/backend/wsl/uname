@@ -1,0 +1,16 @@
+#!/bin/sh
+# gostest: reports a WSL2 kernel release instead of the host's. On a host
+# that is WSL itself, the release is already right and is kept.
+PATH=/usr/bin:/bin
+sim=6.6.87.2-microsoft-standard-WSL2
+real=$(uname -r)
+out=$(uname "$@") || exit
+case $real in
+*[Mm]icrosoft*) ;;
+*)
+	case $out in
+	*"$real"*) out=${out%%"$real"*}$sim${out#*"$real"} ;;
+	esac
+	;;
+esac
+printf '%s\n' "$out"

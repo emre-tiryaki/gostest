@@ -310,6 +310,7 @@ func (e *Engine) runTarget(ctx context.Context, opts Options, spec backend.Spec,
 		Shell:      o.Env.Shell,
 		RefShell:   e.HostShell,
 		HostLocale: e.HostLocale,
+		WSL:        d.WSL,
 	}
 	for _, m := range o.Env.Mounts {
 		if m.Interpreter != "" {
@@ -366,6 +367,11 @@ func (e *Engine) install(ctx context.Context, opts Options, o *Outcome, missing 
 				st.mounted = append(st.mounted, c)
 				continue
 			}
+		}
+		if o.Distro.WSL && explain.IsWindowsProgram(c) {
+			// No Linux package has it; looking for one takes a slow
+			// build. explain tells the user about Windows programs.
+			continue
 		}
 		toProvide = append(toProvide, c)
 	}

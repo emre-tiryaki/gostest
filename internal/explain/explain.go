@@ -38,6 +38,7 @@ const (
 	KindTruncated          Kind = "truncated"
 	KindReordered          Kind = "reordered"
 	KindInstalled          Kind = "installed"
+	KindWSL                Kind = "wsl"
 )
 
 // Reason explains one aspect of a difference.
@@ -63,10 +64,15 @@ type Context struct {
 	// MountedInterpreters maps host tools mounted into the target to the
 	// interpreter of their shebang line.
 	MountedInterpreters map[string]string
+	// WSL is set when the target simulates WSL2.
+	WSL bool
 }
 
 // MaxCauses bounds the number of causes derived from stderr.
 const MaxCauses = 10
+
+// wslRelease is part of the kernel release of WSL2.
+const wslRelease = "microsoft-standard-WSL2"
 
 // maxLines bounds how many new stderr lines are analysed.
 const maxLines = 500
@@ -114,6 +120,9 @@ func Explain(ref, got backend.Result, cmp compare.Comparison, c Context) []Reaso
 	}
 	if !cmp.ExitCodeMatch && !got.TimedOut && !ref.TimedOut {
 		add(Reason{KindExitCode, exitMessage(got.ExitCode, ref.ExitCode)})
+	}
+	if c.WSL && strings.Contains(got.Stdout+got.Stderr, wslRelease) && !strings.Contains(ref.Stdout+ref.Stderr, wslRelease) {
+		add(Reason{KindWSL, "the output contains the WSL2 kernel release that uname reports here; on the host it reports another kernel"})
 	}
 	if !cmp.StdoutMatch {
 		if compare.SameLines(ref.Stdout, got.Stdout) {
@@ -199,13 +208,25 @@ var bashisms = map[string]string{
 	"enable":    "enable is bash-only; builtins cannot be loaded or disabled here",
 }
 
+// wrapperError starts the error of a program that cannot run the command it is given.
+const wrapperError = `(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |cannot run |failed to (?:run command|execute) )?`
+
 var (
+	// Printed by the Windows programs of the simulated wsl target.
+	reInterop = regexp.MustCompile(`^gostest: (\S+): Windows interop is simulated`)
+	// A Windows program run by its path, which often has spaces: bash
+	// "s.sh: line 2: /mnt/c/x.exe: No such file", dash "s.sh: 2: /mnt/c/x.exe: not found",
+	// "env: '/mnt/c/x.exe': No such file", with "(os error 2)" from uutils. Tools that
+	// only read the file print neither a line number nor a wrapper's name.
+	reWindowsPath    = regexp.MustCompile(`^(?:.+?: (?:line )?\d+: (?:exec: )?|` + wrapperError + `|sudo: |strace: Can(?:not|'t) stat )['‘]?(/mnt/[a-z]/[^:]+(?i:\.exe))['’]?: (?:(?:command )?not found|No such file or directory(?: \(os error 2\))?)$`)
 	reBadInterpreter = regexp.MustCompile(`(\S+): (\S+): bad interpreter`)
-	reWrapperMissing = regexp.MustCompile(`^(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |failed to (?:run command|execute) )?['‘]?([^'’:\s]+)['’]?: No such file`)
-	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Cannot find executable '([^'\s]+)'`)
+	reWrapperMissing = regexp.MustCompile(`^` + wrapperError + `['‘]?([^'’:\s]+)['’]?: No such file`)
+	// uutils does not name the command: "timeout: failed to execute process: No such file".
+	reWrapperUnnamed = regexp.MustCompile(`^(?:\S*/)?(?:(nice): execvp|(stdbuf|timeout): failed to execute process): No such file`)
+	reStraceMissing  = regexp.MustCompile(`^(?:\S*/)?strace: Can(?:not|'t) (?:find executable|stat) '([^'\s]+)'`)
 	reWhich          = regexp.MustCompile(`^which: no (\S+) in `)
 	reZshNotFound    = regexp.MustCompile(`command not found: (\S+)`)
-	reCmdNotFound    = regexp.MustCompile(`(\S+): command not found`)
+	reCmdNotFound    = regexp.MustCompile(`['‘]?(\S+?)['’]?: command not found`)
 	// dash "sh: 1: x", BusyBox "sh: x" / "./s.sh: line 2: x", "sh: 1: exec: x".
 	// Without a line number, only a shell name may come first.
 	reNotFound = regexp.MustCompile(`^(?:(?:\S*/)?(?:ash|bash|dash|ksh|mksh|sh|zsh|exec)|\S+: (?:line )?\d+)(?:: exec)?: (\S+): not found$`)
@@ -233,6 +254,12 @@ var (
 // diagnose finds the cause behind one stderr line. Rules are ordered from
 // most to least specific; the first that matches wins.
 func diagnose(line string, c Context, busybox bool) (Reason, bool) {
+	if m := reInterop.FindStringSubmatch(line); m != nil {
+		return windowsProgram(m[1]), true
+	}
+	if m := reWindowsPath.FindStringSubmatch(line); m != nil && c.WSL {
+		return windowsProgram(m[1]), true
+	}
 	if m := reBadInterpreter.FindStringSubmatch(line); m != nil {
 		return Reason{KindMissingInterpreter, fmt.Sprintf("`%s` cannot run: its shebang interpreter `%s` does not exist here", m[1], m[2])}, true
 	}
@@ -244,6 +271,9 @@ func diagnose(line string, c Context, busybox bool) (Reason, bool) {
 	}
 	if m := reBadTrap.FindStringSubmatch(line); m != nil {
 		return Reason{KindBashism, fmt.Sprintf("`trap ... %s` is not supported%s", m[1], shellDesc(c))}, true
+	}
+	if m := reWrapperUnnamed.FindStringSubmatch(line); m != nil {
+		return Reason{KindMissingCommand, fmt.Sprintf("the command that `%s` should run does not exist here; the error does not name it", m[1]+m[2])}, true
 	}
 	for _, re := range []*regexp.Regexp{reWrapperMissing, reStraceMissing, reWhich, reZshNotFound, reCmdNotFound, reNotFound} {
 		if m := re.FindStringSubmatch(line); m != nil {
@@ -317,6 +347,9 @@ func MissingCommands(ref, got backend.Result) []string {
 			add(path.Base(m[2]))
 			continue
 		}
+		if reWrapperUnnamed.MatchString(line) {
+			continue
+		}
 		for _, re := range []*regexp.Regexp{reWrapperMissing, reStraceMissing, reWhich, reZshNotFound, reCmdNotFound, reNotFound} {
 			if m := re.FindStringSubmatch(line); m != nil {
 				add(m[1])
@@ -327,7 +360,21 @@ func MissingCommands(ref, got backend.Result) []string {
 	return out
 }
 
+// IsWindowsProgram reports whether name is that of a Windows program, whose
+// case Windows ignores.
+func IsWindowsProgram(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), ".exe")
+}
+
+func windowsProgram(name string) Reason {
+	return Reason{KindWSL, fmt.Sprintf("`%s` is a Windows program: WSL would run it, but gostest only simulates WSL, so test this part on Windows", name)}
+}
+
 func notFound(name string, c Context) Reason {
+	// Only a few Windows programs have a stand-in that says so itself.
+	if c.WSL && IsWindowsProgram(name) {
+		return windowsProgram(name)
+	}
 	if hint, ok := bashisms[name]; ok {
 		return Reason{KindBashism, fmt.Sprintf("`%s` is not available%s: it is a bash/ksh feature, %s", name, shellDesc(c), hint)}
 	}
