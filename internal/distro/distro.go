@@ -40,6 +40,9 @@ type Distro struct {
 	Image string `json:"image"`
 	// PackageManager installs dependencies inside Image.
 	PackageManager PackageManager `json:"package_manager"`
+	// WSL makes the environment look like a WSL2 distribution: kernel
+	// release, variables, Windows directories on the PATH.
+	WSL bool `json:"wsl,omitempty"`
 }
 
 // Base returns the name without a tag: "ubuntu:22.04" -> "ubuntu".
@@ -57,6 +60,7 @@ var builtin = []Distro{
 	{Name: "gentoo", Image: "gentoo/stage3:latest", PackageManager: Emerge},
 	{Name: "opensuse", Image: "opensuse/tumbleweed:latest", PackageManager: Zypper},
 	{Name: "ubuntu", Image: "ubuntu:latest", PackageManager: APT},
+	{Name: "wsl", Image: "ubuntu:latest", PackageManager: APT, WSL: true},
 }
 
 // defaultNames are tested when the user does not choose distributions. They
