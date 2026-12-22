@@ -240,8 +240,9 @@ func randomHex(n int) string {
 }
 
 // Prepare makes sure the image for dist exists locally, pulling it when
-// needed or, with Pull, once per Docker to refresh it, and, when pkgs is not empty, builds a derived image with the
-// packages installed by the distribution's package manager. Derived images
+// needed or, with Pull, once per Docker to refresh it. For a WSL distribution
+// it then adds the simulated WSL layer (see wslSteps) and, when pkgs is not
+// empty, builds a derived image with the packages installed by the distribution's package manager. Derived images
 // are tagged by a hash of the base image ID and the install script, so they
 // are reused until either changes; rebuild forces a fresh build. Finally the
 // image is probed for its /bin/sh.
@@ -256,9 +257,21 @@ func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string,
 	}
 	env := Environment{Distro: dist, Image: dist.Image, ImageID: baseID, Packages: slices.Clone(pkgs)}
 
+	if dist.WSL {
+		version, err := wslVersion()
+		if err != nil {
+			return Environment{}, fmt.Errorf("%s: %w", dist.Name, err)
+		}
+		tag := derivedTag(dist, baseID, version)
+		id, err := d.derive(ctx, dist, env.Image, tag, wslSteps, []string{"the WSL simulation"}, rebuild)
+		if err != nil {
+			return Environment{}, err
+		}
+		env.Image, env.ImageID = tag, id
+	}
 	if script != "" {
-		tag := derivedTag(dist, baseID, script)
-		id, err := d.derive(ctx, dist, dist.Image, tag, script, pkgs, rebuild)
+		tag := derivedTag(dist, env.ImageID, script)
+		id, err := d.derive(ctx, dist, env.Image, tag, "RUN "+script, pkgs, rebuild)
 		if err != nil {
 			return Environment{}, err
 		}
@@ -320,7 +333,7 @@ func (d *Docker) Provide(ctx context.Context, env Environment, cmds []string, re
 			}
 		}
 		labels := []string{LabelBase + "=" + env.ImageID, LabelCommands + `="` + strings.Join(set, " ") + `"`}
-		if id, err = d.buildImage(ctx, env.Distro, from, tag, todo, asked, labels, rebuild); err != nil {
+		if id, err = d.buildImage(ctx, env.Distro, from, tag, "RUN "+todo, asked, labels, rebuild); err != nil {
 			return Environment{}, err
 		}
 	}
@@ -396,9 +409,9 @@ func (d *Docker) available(ctx context.Context, image string, cmds []string) ([]
 	return found, nil
 }
 
-// derive returns the ID of tag, building it from the image from with
-// script when it does not exist yet or rebuild is set.
-func (d *Docker) derive(ctx context.Context, dist distro.Distro, from, tag, script string, what []string, rebuild bool) (string, error) {
+// derive returns the ID of tag, building it from the image from with the
+// Dockerfile instructions steps when it does not exist yet or rebuild is set.
+func (d *Docker) derive(ctx context.Context, dist distro.Distro, from, tag, steps string, what []string, rebuild bool) (string, error) {
 	d.own(tag)
 	id, ok, err := d.imageID(ctx, tag)
 	if err != nil {
@@ -407,12 +420,12 @@ func (d *Docker) derive(ctx context.Context, dist distro.Distro, from, tag, scri
 	if ok && !rebuild {
 		return id, nil
 	}
-	return d.buildImage(ctx, dist, from, tag, script, what, nil, rebuild)
+	return d.buildImage(ctx, dist, from, tag, steps, what, nil, rebuild)
 }
 
 // buildImage builds tag with build and returns its ID.
-func (d *Docker) buildImage(ctx context.Context, dist distro.Distro, from, tag, script string, what, labels []string, noCache bool) (string, error) {
-	if err := d.build(ctx, dist, from, tag, script, what, labels, noCache); err != nil {
+func (d *Docker) buildImage(ctx context.Context, dist distro.Distro, from, tag, steps string, what, labels []string, noCache bool) (string, error) {
+	if err := d.build(ctx, dist, from, tag, steps, what, labels, noCache); err != nil {
 		return "", err
 	}
 	id, ok, err := d.imageID(ctx, tag)
@@ -505,21 +518,26 @@ func (d *Docker) pullImage(ctx context.Context, ref string) error {
 	return nil
 }
 
-// build builds tag from the image from by running script, which installs
-// what (packages or commands, for messages), and sets labels (key=value).
-func (d *Docker) build(ctx context.Context, dist distro.Distro, from, tag, script string, what, labels []string, noCache bool) error {
+// build builds tag from the image from with the Dockerfile instructions
+// steps, which install what (packages or commands, for messages), and sets labels (key=value).
+func (d *Docker) build(ctx context.Context, dist distro.Distro, from, tag, steps string, what, labels []string, noCache bool) error {
 	dir, err := os.MkdirTemp("", "gostest-build-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
+	if dist.WSL {
+		if err := os.CopyFS(dir, wslContext()); err != nil {
+			return fmt.Errorf("%s: %w", dist.Name, err)
+		}
+	}
 
 	dockerfile := "FROM " + from + "\n" +
 		"LABEL io.gostest.distro=" + dist.Name + "\n"
 	for _, l := range labels {
 		dockerfile += "LABEL " + l + "\n"
 	}
-	dockerfile += "RUN " + script + "\n"
+	dockerfile += steps + "\n"
 	args := []string{"build", "-t", tag, "-f", "-"}
 	if noCache {
 		args = append(args, "--no-cache")
