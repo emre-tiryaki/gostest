@@ -148,6 +148,7 @@ var wrappers = map[string]wrapper{
 	"time":    {argOpts: "fo", longArgOpts: "format output"},
 	"timeout": {argOpts: "sk", longArgOpts: "signal kill-after", skipFirst: true},
 	"unshare": {argOpts: "RwSG", longArgOpts: "map-user map-group map-users map-groups propagation setgroups root wd setuid setgid monotonic boottime"},
+	"watch":   {argOpts: "nq", longArgOpts: "interval equexit"},
 	"xargs":   {argOpts: "adEILnPs", longArgOpts: "arg-file delimiter max-args max-procs max-chars process-slot-var"},
 }
 
@@ -670,6 +671,7 @@ type parser struct {
 	shellC   bool   // sh -c seen: the next word is a script
 	inFind   int    // nested find -exec commands
 	external bool   // the next command is run by a wrapper, not by the shell
+	exec     bool   // watch -x seen: the operands are not shell code
 }
 
 func (p *parser) run() {
@@ -690,7 +692,7 @@ func (p *parser) run() {
 }
 
 func (p *parser) args(name string) {
-	p.mode, p.cur, p.operands, p.skipNext, p.endOpts, p.shellC, p.external = modeArgs, name, 0, false, false, false, false
+	p.mode, p.cur, p.operands, p.skipNext, p.endOpts, p.shellC, p.external, p.exec = modeArgs, name, 0, false, false, false, false, false
 }
 
 func (p *parser) reset(m mode) {
@@ -878,6 +880,9 @@ func (p *parser) arg(i int) int {
 			}
 			p.args("")
 		case opt:
+			if p.cur == "watch" && (w == "--exec" || (!strings.HasPrefix(w, "--") && strings.ContainsRune(w[1:], 'x'))) {
+				p.exec = true
+			}
 			if p.cur == "command" && strings.ContainsAny(w[1:], "vV") {
 				p.cur = "command -v"
 			} else if v, ok := envSplitString(w); ok && p.cur == "env" {
@@ -904,6 +909,17 @@ func (p *parser) arg(i int) int {
 			p.operands++
 		case t.dynamic:
 			p.args("")
+		case p.cur == "watch" && !p.exec:
+			// watch joins its operands and runs them with sh -c.
+			// shortcut: stops at the first dynamic word, whose value is unknown.
+			var words []string
+			j := i
+			for ; p.isWord(j) && !p.toks[j].dynamic; j++ {
+				words = append(words, p.toks[j].word)
+			}
+			p.res.parse(strings.Join(words, " "))
+			p.args("")
+			return j
 		default:
 			// The operand is the command to run. time is a keyword: the
 			// shell itself runs what follows.
