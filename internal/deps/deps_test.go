@@ -480,6 +480,32 @@ func TestCommandsFlockCommand(t *testing.T) {
 	}
 }
 
+func TestCommandsWatch(t *testing.T) {
+	tests := map[string][]string{
+		"watch date":                       {"watch", "date"},
+		"watch -n 1 date":                  {"watch", "date"},
+		"watch -n1 -d date":                {"watch", "date"},
+		"watch --interval 1 -q 3 date":     {"watch", "date"},
+		"watch --interval=1 date":          {"watch", "date"},
+		"watch -n 1 'df -h | grep x'":      {"watch", "df", "grep"},
+		"watch -- date":                    {"watch", "date"},
+		"watch \"$cmd\"; tar xf a":         {"watch", "tar"},
+		"watch -n 1 date; curl x":          {"watch", "date", "curl"},
+		"watch -n 1 date | tee f":          {"watch", "date", "tee"},
+		"watch -x jq .":                    {"watch", "jq"},
+		"watch -q 3 --exec sh -c 'gzip f'": {"watch", "sh", "gzip"},
+		// watch joins its operands and runs them with sh -c.
+		"watch cat a '|' grep a": {"watch", "cat", "grep"},
+		// With -x, they are the command and its arguments.
+		"watch -x cat a '|' grep a": {"watch", "cat"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsIonice(t *testing.T) {
 	tests := map[string][]string{
 		"ionice -c3 make":          {"ionice", "make"},
