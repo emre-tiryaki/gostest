@@ -497,7 +497,14 @@ func TestCommandsWatch(t *testing.T) {
 		// watch joins its operands and runs them with sh -c.
 		"watch cat a '|' grep a": {"watch", "cat", "grep"},
 		// With -x, they are the command and its arguments.
-		"watch -x cat a '|' grep a": {"watch", "cat"},
+		"watch -x cat a '|' grep a":   {"watch", "cat"},
+		"watch -s shots date":         {"watch", "date"},
+		"watch --shotsdir shots date": {"watch", "date"},
+		"watch -tx cat a '|' grep a":  {"watch", "cat"},
+		// The x is part of the directory, not -x.
+		"watch -s/tmp/xshots cat a '|' grep a": {"watch", "cat", "grep"},
+		// The ; ends the command of -exec, not the one of watch.
+		"find . -exec watch cat {} \\; -exec gzip {} \\;": {"find", "watch", "cat", "gzip"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
