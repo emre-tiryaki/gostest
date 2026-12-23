@@ -148,7 +148,7 @@ var wrappers = map[string]wrapper{
 	"time":    {argOpts: "fo", longArgOpts: "format output"},
 	"timeout": {argOpts: "sk", longArgOpts: "signal kill-after", skipFirst: true},
 	"unshare": {argOpts: "RwSG", longArgOpts: "map-user map-group map-users map-groups propagation setgroups root wd setuid setgid monotonic boottime"},
-	"watch":   {argOpts: "nq", longArgOpts: "interval equexit"},
+	"watch":   {argOpts: "nqs", longArgOpts: "interval equexit shotsdir"},
 	"xargs":   {argOpts: "adEILnPs", longArgOpts: "arg-file delimiter max-args max-procs max-chars process-slot-var"},
 }
 
@@ -880,7 +880,8 @@ func (p *parser) arg(i int) int {
 			}
 			p.args("")
 		case opt:
-			if p.cur == "watch" && (w == "--exec" || (!strings.HasPrefix(w, "--") && strings.ContainsRune(w[1:], 'x'))) {
+			// In a group, x is -x only after options that take no value.
+			if p.cur == "watch" && (w == "--exec" || strings.HasPrefix(strings.TrimLeft(w[1:], "bcCdefgprtw"), "x")) {
 				p.exec = true
 			}
 			if p.cur == "command" && strings.ContainsAny(w[1:], "vV") {
@@ -915,6 +916,9 @@ func (p *parser) arg(i int) int {
 			var words []string
 			j := i
 			for ; p.isWord(j) && !p.toks[j].dynamic; j++ {
+				if p.inFind > 0 && (p.toks[j].word == ";" || p.toks[j].word == "+") {
+					break // the end of find -exec
+				}
 				words = append(words, p.toks[j].word)
 			}
 			p.res.parse(strings.Join(words, " "))
