@@ -441,6 +441,25 @@ func TestCommandsChrootPrlimit(t *testing.T) {
 	}
 }
 
+func TestCommandsFakerootEatmydataPkexec(t *testing.T) {
+	tests := map[string][]string{
+		"fakeroot make install":                 {"fakeroot", "make"},
+		"fakeroot -- dpkg-deb --build pkg":      {"fakeroot", "dpkg-deb"},
+		"fakeroot -s state -i state tar cf a b": {"fakeroot", "tar"},
+		"fakeroot -l /lib/libfakeroot.so make":  {"fakeroot", "make"},
+		"fakeroot --faked faked-tcp -b 3 make":  {"fakeroot", "make"},
+		"fakeroot -u --lib=x.so make":           {"fakeroot", "make"},
+		"eatmydata apt-get install x":           {"eatmydata", "apt-get"},
+		"pkexec gparted":                        {"pkexec", "gparted"},
+		"pkexec --user bob --keep-cwd jq .":     {"pkexec", "jq"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsSuCommand(t *testing.T) {
 	tests := map[string][]string{
 		"su -c 'jq .' bob":                {"su", "jq"},
