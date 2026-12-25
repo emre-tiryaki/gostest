@@ -101,7 +101,7 @@ The script is broken under dash, yet the exit code is still 0. A tool that only 
 
 ## Scope and limits
 
-- Only **Linux distributions** are targeted. macOS and Windows cannot be tested with containers; WSL2 is [simulated](#simulated-wsl).
+- Only **Linux distributions** are targeted. macOS and Windows cannot be tested with containers; WSL2 and macOS are simulated ([WSL](#simulated-wsl), [macOS](#simulated-macos)).
 - Actually opening GUI applications (e.g. video players), systemd/journald and kernel-dependent behaviour cannot be tested with the default Docker backend.
 - The result of network-dependent commands may change with the current state of external services. This can cause result differences unrelated to environment differences.
 
@@ -200,6 +200,7 @@ container engine could not run, `130` interrupted.
 | ubuntu | `ubuntu:latest` | apt | ✓ |
 | almalinux | `almalinux:latest` | dnf | |
 | gentoo | `gentoo/stage3:latest` | emerge | |
+| macos | `ubuntu:26.04` + [simulated macOS](#simulated-macos) | none | |
 | wsl | `ubuntu:latest` + [simulated WSL2](#simulated-wsl) | apt | |
 | opensuse (`suse`) | `opensuse/tumbleweed:latest` | zypper | |
 
@@ -226,6 +227,61 @@ the permissions and CRLF line endings of Windows drives are not reproduced.
 
 A custom distribution based on Ubuntu or Debian gets the same treatment with
 `"wsl": true`. Its image must run as root, like the built-in ones.
+
+### Simulated macOS
+
+`gostest -d macos ./install.sh` tests a script against the shell and the tools
+of macOS. They run in [Darling][darling], which runs macOS programs on Linux
+without a virtual machine:
+
+- `uname` prints `Darwin` and `sw_vers` macOS 26, so scripts take that path;
+- `/bin/sh` and `/bin/bash` are bash 3.2: no `declare -A`, `mapfile`,
+  `${x,,}` or `&>>`;
+- `sed`, `date`, `stat`, `find` and others are the BSD ones: `sed -i` needs a
+  suffix, `date -d`, `stat -c` and `grep -P` do not exist;
+- commands macOS does not ship, such as `timeout`, `setsid`, `ldd` and `tac`,
+  are missing, `/tmp` is a link to `/private/tmp`, and file names outside the
+  working directory ignore case.
+
+Missing commands are reported, never installed or mounted from the host, as
+that would hide a real difference. Packages for every distribution (`-p curl`)
+are not installed in it, and `-p macos=...` is an error.
+
+The first run downloads the newest nightly build of Darling (about 300 MB) and
+builds an image of about 4.7 GB, which takes a few minutes. Later runs reuse it;
+`--pull` replaces it by one with the then newest build. Nightly builds are
+[untested snapshots][darling-install] that are deleted after 7 days, so gostest
+cannot pin a version; on a different day you may get different behaviour.
+
+It is a simulation, not a Mac. Known differences:
+
+- `/proc` exists, and a few commands that macOS ships are missing, for example
+  `jq`, `pgrep`, `osascript` and `dscl`;
+- `grep` is GNU grep 2.5.1 made to refuse `-P`; other differences from the
+  [BSD grep of macOS][apple-text-cmds] remain;
+- in the working directory, file names are case-sensitive as on the host, and
+  `pwd -P` starts with `/Volumes/SystemRoot`;
+- commands run as your user ID, not as root. With rootless Podman, files that
+  only you can read are not readable in it.
+
+Running real macOS in a virtual machine is not an option on other computers:
+its [license][apple-sla] only allows that on Apple hardware.
+
+Sources: [Darling][darling], its [installation][darling-install] and
+[container][darling-docker] notes, and Apple's published
+[`text_cmds`][apple-text-cmds], [`shell_cmds`][apple-shell-cmds],
+[`file_cmds`][apple-file-cmds] and [`bash`][apple-bash]. gostest does not
+distribute Darling (GPL-3.0); it is downloaded from the project when the image
+is built.
+
+[darling]: https://github.com/darlinghq/darling
+[darling-install]: https://docs.darlinghq.org/build-instructions.html
+[darling-docker]: https://github.com/darlinghq/darling/blob/master/ci/DOCKERHUB.md
+[apple-text-cmds]: https://github.com/apple-oss-distributions/text_cmds
+[apple-shell-cmds]: https://github.com/apple-oss-distributions/shell_cmds
+[apple-file-cmds]: https://github.com/apple-oss-distributions/file_cmds
+[apple-bash]: https://github.com/apple-oss-distributions/bash
+[apple-sla]: https://www.apple.com/legal/sla/
 
 ### Configuration
 
@@ -398,6 +454,7 @@ stderr lines and the exit code and reports the likely cause:
 - timeouts, signals and exit code meanings (126, 127, 128+n)
 - *silent failures*: errors were printed but the exit code is still 0
 - Windows programs and the kernel release in the simulated `wsl` target
+- bash 4 features and GNU-only `sed` usage in the simulated `macos` target
 - output that only differs in line order, with the host locale (see below)
 
 ### Locale and sort order
@@ -441,6 +498,7 @@ Working directories that would shadow system paths (`/`, `/usr/...`,
 ```bash
 make test          # all tests, including Docker integration tests
 make test-short    # unit tests only, no container engine needed
+GOSTEST_TEST_MACOS=1 go test -run IntegrationMacOS ./internal/backend  # simulated macOS (large download)
 make e2e           # end-to-end check of host tool mounting with temporary scripts
 make lint          # gofmt + go vet
 ```
