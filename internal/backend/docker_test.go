@@ -900,15 +900,38 @@ func TestPrepareInvalidPackage(t *testing.T) {
 	}
 }
 
-func TestPrepareProbeFailureIsNotFatal(t *testing.T) {
+func TestPrepareImageWithoutAWorkingShell(t *testing.T) {
+	tests := []struct {
+		name, stderr string
+		code         int
+		err          error
+	}{
+		{"missing", "[FATAL tini (7)] exec /bin/sh failed: No such file or directory", 127, nil},
+		{"wrong architecture", "[FATAL tini (7)] exec /bin/sh failed: Exec format error", 126, nil},
+		{"engine failure", "exec: docker: killed", -1, errors.New("exec: docker: killed")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeEngine()
+			f.images["alpine:latest"] = "sha256:aaa"
+			f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
+				return nil, []byte(tt.stderr + "\n"), tt.code, tt.err
+			}
+			_, err := newTestDocker(f).Prepare(context.Background(), alpine, nil, false)
+			if err == nil || !strings.Contains(err.Error(), tt.stderr) || !strings.Contains(err.Error(), "alpine") {
+				t.Fatalf("err = %v, want the image and %q", err, tt.stderr)
+			}
+		})
+	}
+}
+
+func TestPrepareUnidentifiedShellIsNotFatal(t *testing.T) {
 	f := newFakeEngine()
 	f.images["alpine:latest"] = "sha256:aaa"
-	f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
-		return nil, []byte("sh: readlink: not found\n"), 127, nil
-	}
+	f.probe["alpine:latest"] = ""
 	env, err := newTestDocker(f).Prepare(context.Background(), alpine, nil, false)
 	if err != nil {
-		t.Fatalf("probe failure must not fail Prepare: %v", err)
+		t.Fatalf("the shell runs, so Prepare must not fail: %v", err)
 	}
 	if env.Shell != "unknown" {
 		t.Fatalf("Shell = %q, want unknown", env.Shell)

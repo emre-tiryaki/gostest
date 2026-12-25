@@ -91,6 +91,21 @@ func TestIntegrationTellsEngineErrorsFromResults(t *testing.T) {
 	}
 }
 
+func TestIntegrationImageWithoutShell(t *testing.T) {
+	d := realDocker(t)
+	const image = "gostest-test-no-shell:latest"
+	ctx := context.Background()
+	_, stderr, code, err := OSExecutor{}.Exec(ctx, strings.NewReader("FROM scratch\nLABEL gostest.test=1\n"), "docker", "build", "-t", image, "-")
+	if err != nil || code != 0 {
+		t.Fatalf("building %s: %v %s", image, err, stderr)
+	}
+	t.Cleanup(func() { _, _, _, _ = OSExecutor{}.Exec(ctx, nil, "docker", "image", "rm", image) })
+	_, err = d.Prepare(ctx, distro.Distro{Name: "empty", Image: image, PackageManager: distro.APK}, nil, false)
+	if err == nil || !strings.Contains(err.Error(), "/bin/sh") {
+		t.Fatalf("err = %v, want /bin/sh reported as not working", err)
+	}
+}
+
 func TestIntegrationMountsDirReadOnly(t *testing.T) {
 	d := realDocker(t)
 	env := prepare(t, d, alpine, nil)
