@@ -261,8 +261,8 @@ It is a simulation, not a Mac. Known differences:
   [BSD grep of macOS][apple-text-cmds] remain;
 - in the working directory, file names are case-sensitive as on the host, and
   `pwd -P` starts with `/Volumes/SystemRoot`;
-- commands run as your user ID, not as root. With rootless Podman, files that
-  only you can read are not readable in it.
+- commands run as your user ID, or as user 1000 if you are root. As root or
+  with rootless Podman, files that only you can read are not readable in it.
 
 Running real macOS in a virtual machine is not an option on other computers:
 its [license][apple-sla] only allows that on Apple hardware.

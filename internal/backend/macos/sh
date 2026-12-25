@@ -5,4 +5,8 @@
 # shellcheck disable=SC2016 # expanded by the inner shell
 exec /opt/darling/bin/darling shell /bin/bash -c '
 	[ -e "$0" ] || { mkdir -p "${0%/*}/" && ln -s "/Volumes/SystemRoot$0" "$0"; }
-	cd "$0" && exec /bin/sh "$@"' "$PWD" "$@"
+	cd "$0" 2>/dev/null || {
+		echo "gostest: cannot open $0 as user $(id -u); the command did not run" >&2
+		exit 1
+	}
+	exec /bin/sh "$@"' "$PWD" "$@"

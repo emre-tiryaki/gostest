@@ -2,6 +2,7 @@
 # gostest: Darling ships GNU grep 2.5.1, but macOS has BSD grep, which knows no
 # -P. This refuses it like macOS does and leaves the rest to Darling's grep.
 skip=
+bad=
 for a; do
 	if [ "$skip" ]; then
 		skip=
