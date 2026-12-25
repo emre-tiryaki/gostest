@@ -460,8 +460,8 @@ func TestProvideScript(t *testing.T) {
 		{APT, `apt-get update && { for c in 'jq' 'curl'; do DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$c" || true; done; rm -rf /var/lib/apt/lists/*; }`},
 		{DNF, `for c in 'jq' 'curl'; do dnf install -y "/usr/bin/$c" || true; done; dnf clean all`},
 		{Pacman, `pacman -Syu --noconfirm && for c in 'jq' 'curl'; do pacman -S --noconfirm --needed "$c" || true; done`},
-		{Zypper, `zypper --non-interactive refresh && { for c in 'jq' 'curl'; do zypper --non-interactive install --no-recommends "/usr/bin/$c" || true; done; zypper clean --all; }`},
-		{Emerge, `(emerge-webrsync --quiet || emerge --sync --quiet) && for c in 'jq' 'curl'; do emerge --quiet --noreplace "$c" || true; done`},
+		{Zypper, `zypper --non-interactive refresh && { for c in 'jq' 'curl'; do zypper --non-interactive install --no-recommends "/usr/bin/$c" || zypper --non-interactive install --no-recommends "$c" || true; done; zypper clean --all; }`},
+		{Emerge, `(emerge-webrsync --quiet || emerge --sync --quiet) && for c in 'jq' 'curl'; do p=$(cd /var/db/repos/gentoo && ls -d app-*/"$c" dev-build/"$c" dev-debug/"$c" dev-lang/"$c" dev-util/"$c" dev-vcs/"$c" net-*/"$c" sys-*/"$c" 2>/dev/null | grep -Ev '^app-(emacs|vim|xemacs)/|-libs/' | head -n 1); emerge --quiet --noreplace "${p:-$c}" || true; done`},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.pm), func(t *testing.T) {

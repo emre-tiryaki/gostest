@@ -168,6 +168,31 @@ func TestIntegrationProvideMissingCommands(t *testing.T) {
 	}
 }
 
+// openSUSE has no file lists to resolve /usr/bin/jq with, and on Gentoo the
+// name jq is shared by app-misc/jq and dev-python/jq. The first run on
+// Gentoo is slow: it syncs the repository and may compile jq.
+func TestIntegrationProvideByPackageName(t *testing.T) {
+	for _, dist := range []distro.Distro{
+		{Name: "opensuse", Image: "opensuse/tumbleweed:latest", PackageManager: distro.Zypper},
+		{Name: "gentoo", Image: "gentoo/stage3:latest", PackageManager: distro.Emerge},
+	} {
+		t.Run(dist.Name, func(t *testing.T) {
+			t.Parallel()
+			d := realDocker(t)
+			env := prepare(t, d, dist, nil)
+			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+			defer cancel()
+			got, err := d.Provide(ctx, env, []string{"jq"}, false)
+			if err != nil {
+				t.Fatalf("Provide: %v", err)
+			}
+			if len(got.Provided) != 1 || got.Provided[0] != "jq" {
+				t.Fatalf("Provided = %v, want [jq]", got.Provided)
+			}
+		})
+	}
+}
+
 func TestIntegrationCleanupRemovesDerivedImages(t *testing.T) {
 	d := realDocker(t)
 	prepare(t, d, alpine, nil) // make sure the base image exists before
