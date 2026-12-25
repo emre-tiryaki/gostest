@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -250,15 +251,21 @@ func randomHex(n int) string {
 }
 
 // Prepare makes sure the image for dist exists locally, pulling it when
-// needed or, with Pull, once per Docker to refresh it. For a WSL distribution
-// it then adds the simulated WSL layer (see wslSteps) and, when pkgs is not
+// needed or, with Pull, once per Docker to refresh it. For a WSL or macOS
+// distribution it then adds the simulated layer (see simulation) and, when pkgs is not
 // empty, builds a derived image with the packages installed by the distribution's package manager. Derived images
 // are tagged by a hash of the base image ID and the install script, so they
 // are reused until either changes; rebuild forces a fresh build of the
 // packages. Finally the image is probed for its /bin/sh, without which no
 // command can run.
 func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string, rebuild bool) (Environment, error) {
-	script, err := distro.InstallScript(dist.PackageManager, pkgs)
+	var script string
+	var err error
+	if !dist.MacOS {
+		script, err = distro.InstallScript(dist.PackageManager, pkgs)
+	} else if len(pkgs) > 0 {
+		err = errors.New("packages cannot be installed in the simulated macOS")
+	}
 	if err != nil {
 		return Environment{}, fmt.Errorf("%s: %w", dist.Name, err)
 	}
@@ -268,16 +275,17 @@ func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string,
 	}
 	env := Environment{Distro: dist, Image: dist.Image, ImageID: baseID, Packages: slices.Clone(pkgs)}
 
-	if dist.WSL {
-		version, err := wslVersion(wslSteps, wslContext())
+	if steps, files, what := simulation(dist); files != nil {
+		version, err := layerVersion(steps, files)
 		if err != nil {
 			return Environment{}, fmt.Errorf("%s: %w", dist.Name, err)
 		}
-		// Never rebuilt: the tag covers all that goes into the layer, and
+		// Not rebuilt for rebuild: the tag covers all that goes into the layer, and
 		// a new ID would change the tags of the images built on it, leaving
-		// the old ones behind.
+		// the old ones behind. Nothing is built on macOS, whose layer
+		// downloads Darling, so Pull refreshes it like a base image.
 		tag := derivedTag(dist, baseID, version)
-		id, err := d.derive(ctx, dist, env.Image, tag, wslSteps, []string{"the WSL simulation"}, false)
+		id, err := d.derive(ctx, dist, env.Image, tag, steps, []string{what}, dist.MacOS && d.Pull)
 		if err != nil {
 			return Environment{}, err
 		}
@@ -294,7 +302,24 @@ func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string,
 	if env.Shell, err = d.probe(ctx, env.Image); err != nil {
 		return Environment{}, fmt.Errorf("%s: %w", dist.Name, err)
 	}
+	if dist.MacOS {
+		// There, /bin/sh is not a link to bash.
+		env.Shell = "bash 3.2"
+	}
 	return env, nil
+}
+
+// simulation returns the layer that makes dist's image look like another
+// system: its Dockerfile instructions, their build context and what it is, for
+// messages. files is nil when dist needs none.
+func simulation(dist distro.Distro) (steps string, files fs.FS, what string) {
+	switch {
+	case dist.WSL:
+		return wslSteps, wslContext(), "the WSL simulation"
+	case dist.MacOS:
+		return macosSteps(os.Getuid()), macosContext(), "the macOS simulation"
+	}
+	return "", nil, ""
 }
 
 // Labels of the images Provide builds: the ID of the environment image
@@ -579,8 +604,8 @@ func (d *Docker) build(ctx context.Context, dist distro.Distro, from, tag, steps
 		return err
 	}
 	defer os.RemoveAll(dir)
-	if dist.WSL {
-		if err := os.CopyFS(dir, wslContext()); err != nil {
+	if _, files, _ := simulation(dist); files != nil {
+		if err := os.CopyFS(dir, files); err != nil {
 			return fmt.Errorf("%s: %w", dist.Name, err)
 		}
 	}

@@ -49,10 +49,10 @@ func TestPrepareAddsTheWSLLayer(t *testing.T) {
 
 // The version is part of the tag: one that misses a change would keep users on
 // the layer of an older gostest.
-func TestWSLVersionCoversTheWholeLayer(t *testing.T) {
+func TestLayerVersionCoversTheWholeLayer(t *testing.T) {
 	version := func(steps, name, content string) string {
 		t.Helper()
-		v, err := wslVersion(steps, fstest.MapFS{name: {Data: []byte(content)}})
+		v, err := layerVersion(steps, fstest.MapFS{name: {Data: []byte(content)}})
 		if err != nil {
 			t.Fatal(err)
 		}

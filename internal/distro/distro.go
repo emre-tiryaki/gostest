@@ -43,6 +43,9 @@ type Distro struct {
 	// WSL makes the environment look like a WSL2 distribution: kernel
 	// release, variables, Windows directories on the PATH.
 	WSL bool `json:"wsl,omitempty"`
+	// MacOS runs commands in a simulated macOS installed on Image. It has
+	// no package manager. Only the built-in distribution sets it.
+	MacOS bool `json:"-"`
 }
 
 // Base returns the name without a tag: "ubuntu:22.04" -> "ubuntu".
@@ -58,6 +61,7 @@ var builtin = []Distro{
 	{Name: "debian", Image: "debian:latest", PackageManager: APT},
 	{Name: "fedora", Image: "fedora:latest", PackageManager: DNF},
 	{Name: "gentoo", Image: "gentoo/stage3:latest", PackageManager: Emerge},
+	{Name: "macos", Image: "ubuntu:26.04", MacOS: true},
 	{Name: "opensuse", Image: "opensuse/tumbleweed:latest", PackageManager: Zypper},
 	{Name: "ubuntu", Image: "ubuntu:latest", PackageManager: APT},
 	{Name: "wsl", Image: "ubuntu:latest", PackageManager: APT, WSL: true},
@@ -182,6 +186,9 @@ func (r *Registry) Parse(spec string) (Distro, error) {
 		return Distro{}, fmt.Errorf("unknown distro %q (known: %s)", spec, r.knownNames())
 	}
 	if hasTag {
+		if d.MacOS {
+			return Distro{}, fmt.Errorf("distro %q: the macOS version cannot be chosen, use %q", spec, name)
+		}
 		d.Name = name + ":" + tag
 		d.Image = repository(d.Image) + ":" + tag
 	}
@@ -393,9 +400,13 @@ func appendUnique(list []string, items ...string) []string {
 }
 
 // For returns the packages to install for d: the common packages, then those
-// for its base name, then those for its exact (tagged) name.
+// for its base name, then those for its exact (tagged) name. The simulated
+// macOS cannot install the common ones and goes without them.
 func (p Packages) For(d Distro) []string {
-	out := appendUnique(nil, p.Common...)
+	var out []string
+	if !d.MacOS {
+		out = appendUnique(out, p.Common...)
+	}
 	out = appendUnique(out, p.PerDistro[d.Base()]...)
 	if d.Name != d.Base() {
 		out = appendUnique(out, p.PerDistro[d.Name]...)

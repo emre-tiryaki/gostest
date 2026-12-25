@@ -1,3 +1,4 @@
 # These scripts run in Linux: a CRLF checkout would break their shebang.
 internal/backend/wsl/* text eol=lf
+internal/backend/macos/* text eol=lf
 *.sh text eol=lf
