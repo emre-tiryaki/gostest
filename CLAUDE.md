@@ -18,7 +18,7 @@ go test -run TestParseList ./internal/distro          # single test
 go test -run Integration -v ./internal/backend        # real-Docker tests only
 ```
 
-Integration tests live in `internal/backend/docker_integration_test.go` and, end to end through the real `cli.App`, in `internal/cli/hosttool_integration_test.go`; they skip under `-short` or when Docker is unreachable, and pull `alpine`, `debian` and `ubuntu` images on first run. `make e2e` runs `scripts/e2e-host-tools.sh`, which builds the binary and checks host tool mounting with temporary scripts on `PATH` (`DISTROS=`, `GOSTEST=`, `KEEP=1` to tune it).
+Integration tests live in `internal/backend/docker_integration_test.go` and, end to end through the real `cli.App`, in `internal/cli/hosttool_integration_test.go`; they skip under `-short` or when Docker is unreachable, and pull the images of every built-in distro on first run (`TestIntegrationProvideMissingCommands` installs `jq` in each). `make e2e` runs `scripts/e2e-host-tools.sh`, which builds the binary and checks host tool mounting with temporary scripts on `PATH` (`DISTROS=`, `GOSTEST=`, `KEEP=1` to tune it).
 
 ## Architecture
 
