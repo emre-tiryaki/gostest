@@ -59,6 +59,9 @@ func TestPullRefreshesTheMacOSLayer(t *testing.T) {
 	if len(builds) != 2 || !slices.Contains(builds[1], "--no-cache") {
 		t.Errorf("builds = %v, want a second one with --no-cache", builds)
 	}
+	if got := f.removed(); !slices.Equal(got, []string{"sha256:built1"}) {
+		t.Errorf("removed %v, want the 4.7 GB of the old layer", got)
+	}
 }
 
 func TestPrepareMacOSRefusesPackages(t *testing.T) {

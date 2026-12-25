@@ -109,6 +109,17 @@ func (f *fakeEngine) Exec(ctx context.Context, stdin io.Reader, name string, arg
 		if !ok {
 			return nil, []byte("Error: No such image: " + ref + "\n"), 1, nil
 		}
+		if argAfter(args, "--format") == "{{len .RepoTags}}" {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			tags := 0
+			for other, otherID := range f.images {
+				if otherID == id && other != id {
+					tags++
+				}
+			}
+			return fmt.Appendln(nil, tags), nil, 0, nil
+		}
 		if format := argAfter(args, "--format"); strings.Contains(format, ".Config.Labels") {
 			key := strings.Split(format, `"`)[1]
 			return []byte(labels[key] + "\n"), nil, 0, nil
@@ -152,6 +163,9 @@ func (f *fakeEngine) Exec(ctx context.Context, stdin io.Reader, name string, arg
 			return []byte("step 1/2\n"), []byte(f.buildErr), 1, nil
 		}
 		tag := args[slices.Index(args, "-t")+1]
+		if old, ok := f.images[tag]; ok {
+			f.images[old] = old // still there, without the tag
+		}
 		f.images[tag] = fmt.Sprintf("sha256:built%d", f.builds)
 		labels := map[string]string{}
 		for l := range strings.SplitSeq(in, "\n") {
@@ -842,6 +856,53 @@ func TestPrepareRebuild(t *testing.T) {
 	}
 	if !slices.Contains(builds[1], "--no-cache") {
 		t.Fatalf("rebuild should pass --no-cache: %v", builds[1])
+	}
+}
+
+// A rebuild takes the tag from the old image, which nothing would remove then.
+func TestRebuildRemovesTheOldImage(t *testing.T) {
+	tests := []struct {
+		name    string
+		prepare func(f *fakeEngine, old string)
+		want    []string
+	}{
+		{"untagged", func(*fakeEngine, string) {}, []string{"sha256:built1"}},
+		{"tagged by the user", func(f *fakeEngine, old string) { f.images["mine:1"] = old }, nil},
+		{"removal fails", func(f *fakeEngine, old string) { f.rmErr[old] = "image is being used by a container\n" }, []string{"sha256:built1"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeEngine()
+			f.images["alpine:latest"] = "sha256:aaa"
+			d := newTestDocker(f)
+			first, err := d.Prepare(context.Background(), alpine, []string{"curl"}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tt.prepare(f, first.ImageID)
+			if _, err := d.Prepare(context.Background(), alpine, []string{"curl"}, true); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.removed(); !slices.Equal(got, tt.want) {
+				t.Errorf("removed %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFailedRebuildKeepsTheOldImage(t *testing.T) {
+	f := newFakeEngine()
+	f.images["alpine:latest"] = "sha256:aaa"
+	d := newTestDocker(f)
+	if _, err := d.Prepare(context.Background(), alpine, []string{"curl"}, false); err != nil {
+		t.Fatal(err)
+	}
+	f.buildErr = "no network\n"
+	if _, err := d.Prepare(context.Background(), alpine, []string{"curl"}, true); err == nil {
+		t.Fatal("want the build error")
+	}
+	if got := f.removed(); len(got) != 0 {
+		t.Errorf("removed %v, want nothing", got)
 	}
 }
 
