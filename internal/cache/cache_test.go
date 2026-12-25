@@ -337,6 +337,22 @@ func TestFingerprintDetectsChanges(t *testing.T) {
 	}
 }
 
+func TestFingerprintDirectoryMode(t *testing.T) {
+	dir := project(t)
+	lib := filepath.Join(dir, "lib")
+	// The umask decides the mode lib is created with; start from a known one.
+	if err := os.Chmod(lib, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := fingerprint(t, dir)
+	if err := os.Chmod(lib, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if fingerprint(t, dir) == before {
+		t.Fatal("directory mode change should change the fingerprint")
+	}
+}
+
 func TestFingerprintSymlinkTarget(t *testing.T) {
 	dir := project(t)
 	link := filepath.Join(dir, "link")
