@@ -70,6 +70,27 @@ func TestIntegrationSignalsEndTheShell(t *testing.T) {
 	}
 }
 
+func TestIntegrationTellsEngineErrorsFromResults(t *testing.T) {
+	d := realDocker(t)
+	env := prepare(t, d, alpine, nil)
+	res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: `echo "Error: boom" >&2; exit 125`})
+	if err != nil {
+		t.Fatalf("the command's own exit 125 is a result: %v", err)
+	}
+	if res.ExitCode != 125 || res.Stderr != "Error: boom\n" {
+		t.Errorf("unexpected result %+v", res)
+	}
+
+	if _, err := d.Run(context.Background(), Spec{Image: "gostest-no-such-image", Command: "true"}); err == nil {
+		t.Error("a missing image should be an error")
+	}
+	// A directory cannot be mounted below a file.
+	mount := Mount{Source: t.TempDir(), Target: "/etc/passwd/x"}
+	if res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: "true", Mounts: []Mount{mount}}); err == nil {
+		t.Errorf("a failing mount should be an error, got %+v", res)
+	}
+}
+
 func TestIntegrationMountsDirReadOnly(t *testing.T) {
 	d := realDocker(t)
 	env := prepare(t, d, alpine, nil)
