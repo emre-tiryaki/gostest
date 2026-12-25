@@ -555,6 +555,34 @@ func TestCommandsIonice(t *testing.T) {
 	}
 }
 
+func TestCommandsSudoEdit(t *testing.T) {
+	tests := map[string][]string{
+		"sudo -u bob make": {"sudo", "make"},
+		// -e and --edit edit files, as sudoedit does.
+		"sudo -e foo":        {"sudo"},
+		"sudo --edit foo":    {"sudo"},
+		"sudo -u bob -e foo": {"sudo"},
+		"sudo -ne foo":       {"sudo"},
+		// Here e is the value of -u.
+		"sudo -ue foo": {"sudo", "foo"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
+func TestScanDoesNotFollowFileEditedBySudo(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "notes"), []byte("jq .\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := Scan("sudo -e ./notes", dir), []string{"sudo"}; !slices.Equal(got, want) {
+		t.Errorf("Scan = %q, want %q", got, want)
+	}
+}
+
 func TestCommandsCoproc(t *testing.T) {
 	tests := map[string][]string{
 		`coproc cat`:                            {"cat"},
