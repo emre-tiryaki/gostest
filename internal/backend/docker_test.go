@@ -29,6 +29,8 @@ type fakeEngine struct {
 	probe    map[string]string            // image -> probe stdout
 	buildErr string                       // non-empty: builds fail with this stderr
 	rmErr    map[string]string            // ref -> stderr of a failing image rm
+	inspErr  string                       // non-empty: image inspect fails with this stderr
+	listErr  string                       // non-empty: image ls fails with this stderr
 	builds   int
 	pullGate chan struct{} // non-nil: pulls wait for it to close
 
@@ -91,6 +93,15 @@ func (f *fakeEngine) Exec(ctx context.Context, stdin io.Reader, name string, arg
 		id, ok := f.images[ref]
 		labels := f.labels[ref]
 		f.mu.Unlock()
+		if args[1] == "ls" {
+			if f.listErr != "" {
+				return nil, []byte(f.listErr), 1, nil
+			}
+			return []byte(id), nil, 0, nil
+		}
+		if f.inspErr != "" {
+			return nil, []byte(f.inspErr), 1, nil
+		}
 		if !ok {
 			return nil, []byte("Error: No such image: " + ref + "\n"), 1, nil
 		}
@@ -1375,6 +1386,41 @@ func TestCleanupKeepsImagesThatExistedBefore(t *testing.T) {
 	}
 	if _, ok := f.images["alpine:latest"]; !ok {
 		t.Fatal("a base image that was already there must be kept")
+	}
+}
+
+func TestPrepareDoesNotTakeAnEngineErrorForAMissingImage(t *testing.T) {
+	const down = "failed to connect to the docker API\n"
+	tests := []struct{ name, image, inspErr, listErr string }{
+		{"engine down", "alpine:latest", down, down},
+		{"only inspect failed", "alpine:latest", down, ""},
+		{"image without a tag", "alpine", down, ""},
+		{"registry with a port and no tag", "localhost:5000/alpine", down, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeEngine()
+			dist := alpine
+			dist.Image = tt.image
+			for _, ref := range []string{"alpine:latest", "localhost:5000/alpine:latest"} {
+				f.images[ref] = "sha256:aaa"
+			}
+			f.remote[tt.image] = "sha256:new"
+			f.inspErr, f.listErr = tt.inspErr, tt.listErr
+			d := newTestDocker(f)
+			if _, err := d.Prepare(context.Background(), dist, nil, false); err == nil || !strings.Contains(err.Error(), "failed to connect") {
+				t.Errorf("err = %v, want the engine's error", err)
+			}
+			if c := f.callsTo("pull"); len(c) != 0 {
+				t.Errorf("pulled %v, but the image may be there", c)
+			}
+			if err := d.Cleanup(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.removed(); len(got) != 0 {
+				t.Errorf("Cleanup removed %v, which was there before the run", got)
+			}
+		})
 	}
 }
 
