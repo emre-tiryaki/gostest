@@ -565,6 +565,9 @@ func TestCommandsSudoEdit(t *testing.T) {
 		"sudo -ne foo":       {"sudo"},
 		// Here e is the value of -u.
 		"sudo -ue foo": {"sudo", "foo"},
+		// Here it is part of the value of -R.
+		"sudo -R/newroot make":  {"sudo", "make"},
+		"sudo -R /newroot make": {"sudo", "make"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
