@@ -1,6 +1,9 @@
 package distro
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -473,6 +476,87 @@ func TestProvideScript(t *testing.T) {
 				t.Fatalf("ProvideScript(%s)\n got: %s\nwant: %s", tt.pm, got, tt.want)
 			}
 		})
+	}
+}
+
+// runProvide runs the script of pm for cmds with fake package managers, given
+// as name -> shell body, and returns the calls they logged. repo stands in for
+// the Gentoo repository.
+func runProvide(t *testing.T, pm PackageManager, repo string, fakes map[string]string, cmds ...string) []string {
+	t.Helper()
+	script, err := ProvideScript(pm, cmds)
+	if err != nil {
+		t.Fatalf("ProvideScript: %v", err)
+	}
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
+	for name, body := range fakes {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", strings.ReplaceAll(script, "/var/db/repos/gentoo", repo))
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "LOG="+log)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("script failed: %v\n%s", err, out)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(string(data)), "\n")
+}
+
+func TestProvideScriptZypperFallsBackToPackageName(t *testing.T) {
+	// Only the path of 7z and the package name jq resolve.
+	fake := `for last; do :; done
+[ "$2" = install ] || exit 0
+echo "$last" >>"$LOG"
+case $last in /usr/bin/7z | jq) ;; *) exit 104 ;; esac`
+	got := runProvide(t, Zypper, "", map[string]string{"zypper": fake}, "7z", "nosuch", "jq")
+	want := []string{"/usr/bin/7z", "/usr/bin/nosuch", "nosuch", "/usr/bin/jq", "jq"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("installs = %q, want %q", got, want)
+	}
+}
+
+func TestProvideScriptEmergeResolvesAmbiguousNames(t *testing.T) {
+	repo := t.TempDir()
+	for _, p := range []string{
+		"app-misc/jq", "dev-python/jq",
+		"acct-group/git", "acct-user/git", "dev-ruby/git", "dev-vcs/git",
+		"app-misc/screen", "app-vim/screen",
+		"app-emacs/make", "dev-build/make",
+		"licenses/curl", "net-misc/curl",
+		"net-libs/foo", "sys-libs/foo", "sys-apps/foo",
+		"media-sound/lame", "dev-python/onlylib",
+	} {
+		if err := os.MkdirAll(filepath.Join(repo, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fakes := map[string]string{
+		"emerge-webrsync": "exit 0",
+		// Failing every time also checks that the loop goes on.
+		"emerge": `for last; do :; done; echo "$last" >>"$LOG"; exit 1`,
+	}
+	tests := []struct{ cmd, want string }{
+		{"jq", "app-misc/jq"},
+		{"git", "dev-vcs/git"},
+		{"screen", "app-misc/screen"},
+		{"make", "dev-build/make"},
+		{"curl", "net-misc/curl"},
+		{"foo", "sys-apps/foo"},
+		// Without a category that ships programs, emerge gets the name.
+		{"lame", "lame"},
+		{"onlylib", "onlylib"},
+		{"nosuch", "nosuch"},
+	}
+	var cmds, want []string
+	for _, tt := range tests {
+		cmds, want = append(cmds, tt.cmd), append(want, tt.want)
+	}
+	if got := runProvide(t, Emerge, repo, fakes, cmds...); !reflect.DeepEqual(got, want) {
+		t.Fatalf("installs = %q, want %q", got, want)
 	}
 }
 
