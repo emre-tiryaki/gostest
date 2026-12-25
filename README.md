@@ -249,14 +249,20 @@ are not installed in it, and `-p macos=...` is an error.
 
 The first run downloads the newest nightly build of Darling (about 300 MB) and
 builds an image of about 4.7 GB, which takes a few minutes. Later runs reuse it;
-`--pull` replaces it by one with the then newest build. Nightly builds are
+`--pull` builds one with the then newest build. Nightly builds are
 [untested snapshots][darling-install] that are deleted after 7 days, so gostest
 cannot pin a version; on a different day you may get different behaviour.
+
+A new image replaces the old one only if Ubuntu and gostest's own macOS files
+are unchanged. Otherwise the old one stays, even with `--cleanup`: list them
+with `docker images gostest/macos` and remove old ones with
+`docker rmi gostest/macos:<tag>`.
 
 It is a simulation, not a Mac. Known differences:
 
 - `/proc` exists, and a few commands that macOS ships are missing, for example
   `jq`, `pgrep`, `osascript` and `dscl`;
+- `nohup` always fails with `can't detach from console`;
 - `grep` is GNU grep 2.5.1 made to refuse `-P`; other differences from the
   [BSD grep of macOS][apple-text-cmds] remain;
 - in the working directory, file names are case-sensitive as on the host, and
