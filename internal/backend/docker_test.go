@@ -1184,6 +1184,29 @@ func TestProvideReusesOnlyImagesOfSameBase(t *testing.T) {
 	}
 }
 
+// An image an earlier version built with another script may lack a command it
+// is labelled with, because that script could not install it.
+func TestProvideDoesNotReuseImagesOfAnotherScript(t *testing.T) {
+	f := newFakeEngine()
+	env := alpineEnv(f)
+	f.run = availableRun(f, "jq", "curl")
+	d := newTestDocker(f)
+	first, err := d.Provide(context.Background(), env, []string{"jq"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const old = "gostest/alpine:000000000000"
+	f.images[old], f.labels[old] = f.images[first.Image], f.labels[first.Image]
+	delete(f.images, first.Image)
+	delete(f.labels, first.Image)
+	if _, err := d.Provide(context.Background(), env, []string{"jq", "curl"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if df := f.dockerfiles()[1]; !strings.Contains(df, "FROM alpine:latest\n") {
+		t.Errorf("Dockerfile = %q, want a build on the environment", df)
+	}
+}
+
 func TestProvideRebuildStartsFromEnvironment(t *testing.T) {
 	f := newFakeEngine()
 	env := alpineEnv(f)

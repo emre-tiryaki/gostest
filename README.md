@@ -269,8 +269,11 @@ PASS   alpine     /bin/sh = busybox ash  exit 0  230ms
 
 How a package is found depends on the package manager: Alpine and the
 dnf/zypper distributions look up the package that provides the command
-(`apk add cmd:jq`, `dnf install /usr/bin/jq`); apt, pacman and emerge try the
-package with the same name as the command. When no package is found the
+(`apk add cmd:jq`, `dnf install /usr/bin/jq`), and zypper then falls back to the
+package with the same name; apt, pacman and emerge try only the package with the
+same name as the command. When several Gentoo categories share the name, the
+ones that ship programs win (`app-misc/jq` over `dev-python/jq`). When no
+package is found the
 outcome says so and suggests `--pkg distro=<package>`, which is also the way
 to install a package whose name differs from the command.
 

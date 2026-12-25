@@ -326,7 +326,7 @@ func (d *Docker) Provide(ctx context.Context, env Environment, cmds []string, re
 	if !ok || rebuild {
 		from, todo := env.Image, script
 		if !rebuild {
-			if base, have := d.closestProvided(ctx, env.ImageID, set); base != "" {
+			if base, have := d.closestProvided(ctx, env, set); base != "" {
 				d.own(base)
 				missing := slices.DeleteFunc(slices.Clone(set), func(c string) bool { return slices.Contains(have, c) })
 				if todo, err = distro.ProvideScript(env.Distro.PackageManager, missing); err != nil {
@@ -353,11 +353,11 @@ func (d *Docker) Provide(ctx context.Context, env Environment, cmds []string, re
 }
 
 // closestProvided returns, among the images Provide built for the image
-// baseID, the one whose commands are the largest strict subset of set
+// of env, the one whose commands are the largest strict subset of set
 // (sorted), with those commands; it returns "" when there is none. Errors
 // only mean that nothing is reused.
-func (d *Docker) closestProvided(ctx context.Context, baseID string, set []string) (string, []string) {
-	stdout, _, code, err := d.Exec.Exec(ctx, nil, d.Binary, "images", "--filter", "label="+LabelBase+"="+baseID, "--format", "{{.Repository}}:{{.Tag}}")
+func (d *Docker) closestProvided(ctx context.Context, env Environment, set []string) (string, []string) {
+	stdout, _, code, err := d.Exec.Exec(ctx, nil, d.Binary, "images", "--filter", "label="+LabelBase+"="+env.ImageID, "--format", "{{.Repository}}:{{.Tag}}")
 	if err != nil || code != 0 {
 		return "", nil
 	}
@@ -375,6 +375,12 @@ func (d *Docker) closestProvided(ctx context.Context, baseID string, set []strin
 		}
 		have := strings.Fields(string(out))
 		if len(have) == 0 || len(have) >= len(set) || len(have) <= len(bestCmds) {
+			continue
+		}
+		// An image built with another version of the script may lack
+		// commands this one can install; its tag differs.
+		script, err := distro.ProvideScript(env.Distro.PackageManager, have)
+		if err != nil || ref != derivedTag(env.Distro, env.ImageID, script) {
 			continue
 		}
 		if !slices.ContainsFunc(have, func(c string) bool { return !slices.Contains(set, c) }) {
