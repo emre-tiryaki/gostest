@@ -146,7 +146,7 @@ var wrappers = map[string]wrapper{
 	"pkexec":    {longArgOpts: "user"},
 	"setsid":    {},
 	"stdbuf":    {argOpts: "ioe", longArgOpts: "input output error"},
-	"sudo":      {argOpts: "ugCDhprtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot"},
+	"sudo":      {argOpts: "ugCDhprRtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot", noCmdOpts: "e edit"},
 	"taskset":   {skipFirst: true, noCmdOpts: "p pid"},
 	"time":      {argOpts: "fo", longArgOpts: "format output"},
 	"timeout":   {argOpts: "sk", longArgOpts: "signal kill-after", skipFirst: true},
