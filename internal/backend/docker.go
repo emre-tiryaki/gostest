@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -461,16 +462,34 @@ func derivedTag(dist distro.Distro, baseID, script string) string {
 	return "gostest/" + strings.ToLower(strings.ReplaceAll(dist.Name, ":", "-")) + ":" + hex.EncodeToString(sum[:])[:12]
 }
 
-// imageID returns the ID of a local image and whether it exists.
+// imageID returns the ID of a local image and whether it exists. inspect
+// fails alike for a missing image and for an engine error, so a failure only
+// means missing when the engine also lists no such image.
 func (d *Docker) imageID(ctx context.Context, ref string) (string, bool, error) {
-	stdout, _, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "inspect", "--format", "{{.Id}}", ref)
+	stdout, inspectErr, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "inspect", "--format", "{{.Id}}", ref)
 	if err != nil {
 		return "", false, fmt.Errorf("%s image inspect %s: %w", d.Binary, ref, err)
 	}
-	if code != 0 {
-		return "", false, nil
+	if code == 0 {
+		return strings.TrimSpace(string(stdout)), true, nil
 	}
-	return strings.TrimSpace(string(stdout)), true, nil
+	// shortcut: docker lists nothing for name@digest, so for those only an
+	// engine that does not answer is noticed; compare digests if it matters.
+	listed := ref
+	if !strings.Contains(path.Base(ref), ":") {
+		listed += ":latest" // a bare name would list every tag
+	}
+	stdout, stderr, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "ls", "--quiet", listed)
+	if err != nil {
+		return "", false, fmt.Errorf("%s image ls %s: %w", d.Binary, listed, err)
+	}
+	if code != 0 {
+		return "", false, fmt.Errorf("%s image ls %s: %s", d.Binary, listed, tail(string(stderr), 3))
+	}
+	if strings.TrimSpace(string(stdout)) != "" {
+		return "", false, fmt.Errorf("%s image inspect %s: %s", d.Binary, ref, tail(string(inspectErr), 3))
+	}
+	return "", false, nil
 }
 
 // ensureImage returns the ID of the local image ref, pulling it when it is
