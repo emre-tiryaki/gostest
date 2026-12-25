@@ -470,8 +470,13 @@ func (d *Docker) derive(ctx context.Context, dist distro.Distro, from, tag, step
 	return d.buildImage(ctx, dist, from, tag, steps, what, nil, rebuild)
 }
 
-// buildImage builds tag with build and returns its ID.
+// buildImage builds tag with build and returns its ID. With noCache it removes
+// the image that had the tag before, unless it has another one.
 func (d *Docker) buildImage(ctx context.Context, dist distro.Distro, from, tag, steps string, what, labels []string, noCache bool) (string, error) {
+	var old string
+	if noCache {
+		old, _ = d.inspectImage(ctx, tag)
+	}
 	if err := d.build(ctx, dist, from, tag, steps, what, labels, noCache); err != nil {
 		return "", err
 	}
@@ -481,7 +486,20 @@ func (d *Docker) buildImage(ctx context.Context, dist distro.Distro, from, tag, 
 	} else if !ok {
 		return "", fmt.Errorf("%s: built image %s not found", dist.Name, tag)
 	}
+	if old != "" && old != id {
+		d.removeUntagged(ctx, old)
+	}
 	return id, nil
+}
+
+// removeUntagged removes the image id if it has no tag. It is best effort: the
+// engine may have removed the image already, or a container may still use it.
+func (d *Docker) removeUntagged(ctx context.Context, id string) {
+	// Removing by ID would also remove an image with a single tag.
+	stdout, _, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "inspect", "--format", "{{len .RepoTags}}", id)
+	if err == nil && code == 0 && strings.TrimSpace(string(stdout)) == "0" {
+		_, _, _, _ = d.Exec.Exec(ctx, nil, d.Binary, "image", "rm", id)
+	}
 }
 
 func derivedTag(dist distro.Distro, baseID, script string) string {
