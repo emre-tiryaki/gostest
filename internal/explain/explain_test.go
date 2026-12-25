@@ -800,6 +800,12 @@ func TestMacOSDifferences(t *testing.T) {
 		{"date: illegal option -- d", KindUnsupportedOption, "`-d`"},
 		{"grep: invalid option -- P", KindUnsupportedOption, "`-P`"},
 		{"/bin/sh: timeout: command not found", KindMissingCommand, "macOS"},
+		{"env: python3: No such file or directory", KindMissingCommand, "macOS"},
+		{"xargs: jq: No such file or directory", KindMissingCommand, "macOS"},
+		{"/bin/sh: coproc: command not found", KindBashism, "`coproc` needs a newer bash"},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `('", KindSyntax, "run the script with /bin/bash"},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `<'", KindSyntax, "run the script with /bin/bash"},
+		{"gostest: cannot open /root/my dir as user 1000; the command did not run", KindPermission, "user 1000 cannot open the working directory `/root/my dir`"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.stderr, func(t *testing.T) {
