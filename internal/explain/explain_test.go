@@ -783,6 +783,10 @@ func TestWSLKernelRelease(t *testing.T) {
 
 var macosCtx = Context{Distro: "macos", Shell: "bash 3.2", RefShell: "bash", MacOS: true}
 
+// The same error has several causes, so the reason only offers them: "cat <(x)",
+// "coproc P (x)" and a stray "(" all stop at the "(".
+const macosSyntax = "if it uses process substitution, <(...) or >(...), run the script with /bin/bash, as the /bin/sh of macOS does not have it; &>>, |&, ;& and coproc need a newer bash"
+
 func TestMacOSDifferences(t *testing.T) {
 	// Messages of bash 3.2 and the BSD tools.
 	tests := []struct {
@@ -794,7 +798,7 @@ func TestMacOSDifferences(t *testing.T) {
 		{"/bin/sh: line 0: shopt: globstar: invalid shell option name", KindBashism, "`shopt globstar` needs a newer bash"},
 		{"/bin/sh: mapfile: command not found", KindBashism, "`mapfile` needs a newer bash"},
 		{"/bin/sh: ${x,,}: bad substitution", KindBashism, "${var,,}"},
-		{"/bin/sh: -c: line 0: syntax error near unexpected token `>'", KindSyntax, "&>>"},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `>'", KindSyntax, macosSyntax},
 		{"sed: 1: \"f\": invalid command code f", KindUnsupportedOption, "sed -i.bak"},
 		{"sed: 1: \"1i hello\": command i expects \\ followed by text", KindUnsupportedOption, "BSD sed"},
 		{"date: illegal option -- d", KindUnsupportedOption, "`-d`"},
@@ -803,8 +807,8 @@ func TestMacOSDifferences(t *testing.T) {
 		{"env: python3: No such file or directory", KindMissingCommand, "macOS"},
 		{"xargs: jq: No such file or directory", KindMissingCommand, "macOS"},
 		{"/bin/sh: coproc: command not found", KindBashism, "`coproc` needs a newer bash"},
-		{"/bin/sh: -c: line 0: syntax error near unexpected token `('", KindSyntax, "run the script with /bin/bash"},
-		{"/bin/sh: -c: line 0: syntax error near unexpected token `<'", KindSyntax, "run the script with /bin/bash"},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `('", KindSyntax, macosSyntax},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `<'", KindSyntax, macosSyntax},
 		{"gostest: cannot open /root/my dir as user 1000; the command did not run", KindPermission, "user 1000 cannot open the working directory `/root/my dir`"},
 	}
 	for _, tt := range tests {
