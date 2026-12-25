@@ -31,6 +31,7 @@ type fakeEngine struct {
 	rmErr    map[string]string            // ref -> stderr of a failing image rm
 	inspErr  string                       // non-empty: image inspect fails with this stderr
 	listErr  string                       // non-empty: image ls fails with this stderr
+	onList   func()                       // non-nil: called by image ls before it answers
 	builds   int
 	pullGate chan struct{} // non-nil: pulls wait for it to close
 
@@ -94,6 +95,9 @@ func (f *fakeEngine) Exec(ctx context.Context, stdin io.Reader, name string, arg
 		labels := f.labels[ref]
 		f.mu.Unlock()
 		if args[1] == "ls" {
+			if f.onList != nil {
+				f.onList()
+			}
 			if f.listErr != "" {
 				return nil, []byte(f.listErr), 1, nil
 			}
@@ -1444,6 +1448,19 @@ func TestPrepareDoesNotTakeAnEngineErrorForAMissingImage(t *testing.T) {
 				t.Errorf("Cleanup removed %v, which was there before the run", got)
 			}
 		})
+	}
+}
+
+func TestPrepareImagePulledWhileLookingForIt(t *testing.T) {
+	// ubuntu and wsl share an image: the pull of one can end between the
+	// inspect and the ls of the other.
+	f := newFakeEngine()
+	f.images["alpine:latest"] = "sha256:aaa"
+	f.inspErr = "Error: No such image: alpine:latest\n"
+	f.onList = func() { f.inspErr = "" }
+	env, err := newTestDocker(f).Prepare(context.Background(), alpine, nil, false)
+	if err != nil || env.ImageID != "sha256:aaa" {
+		t.Fatalf("env = %+v, err = %v; want the image that just arrived", env, err)
 	}
 }
 
