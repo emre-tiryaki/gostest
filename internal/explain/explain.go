@@ -262,8 +262,6 @@ var (
 	reBSDSed = regexp.MustCompile(`^sed: \d+: ".*`)
 	// Printed by the /bin/sh of the simulated macOS (backend/macos/sh).
 	reNoWorkingDir = regexp.MustCompile(`^gostest: cannot open (.+) as user (\d+); the command did not run$`)
-	// bash 3.2 in POSIX mode: "cat <(x)" stops at the "(", "cat < <(x)" at the "<".
-	reProcessSubst = regexp.MustCompile("syntax error near unexpected token `[(<]'$")
 )
 
 // needsNewerBash explains the use of a feature that bash 3.2 lacks.
@@ -283,11 +281,8 @@ func diagnoseMacOS(line string) (Reason, bool) {
 	if reBadSubst.MatchString(line) {
 		return needsNewerBash("parameter expansion such as ${var,,}, ${var^^} or ${var@Q}"), true
 	}
-	if reProcessSubst.MatchString(line) {
-		return Reason{KindSyntax, "the /bin/sh of macOS, bash 3.2 in POSIX mode, cannot parse process substitution <(...); run the script with /bin/bash, which can"}, true
-	}
 	if reSyntax.MatchString(line) {
-		return Reason{KindSyntax, "bash 3.2, the /bin/sh and /bin/bash of macOS, cannot parse the script; &>>, |&, ;& and coproc need a newer bash, and >(...) only works in /bin/bash"}, true
+		return Reason{KindSyntax, "the bash 3.2 of macOS cannot parse the script; if it uses process substitution, <(...) or >(...), run the script with /bin/bash, as the /bin/sh of macOS does not have it; &>>, |&, ;& and coproc need a newer bash"}, true
 	}
 	if reBSDSed.MatchString(line) {
 		return Reason{KindUnsupportedOption, "macOS has BSD sed, which cannot parse the sed script; its -i takes the next argument as the backup suffix, so write `sed -i.bak ...`, which GNU sed accepts too"}, true
