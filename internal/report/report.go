@@ -199,6 +199,9 @@ func shellColumn(o engine.Outcome) string {
 	if o.Distro.WSL {
 		column += " (WSL2, simulated)"
 	}
+	if o.Distro.MacOS {
+		column += " (macOS, simulated)"
+	}
 	return column
 }
 

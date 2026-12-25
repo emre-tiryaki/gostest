@@ -66,6 +66,8 @@ type Context struct {
 	MountedInterpreters map[string]string
 	// WSL is set when the target simulates WSL2.
 	WSL bool
+	// MacOS is set when the target simulates macOS.
+	MacOS bool
 }
 
 // MaxCauses bounds the number of causes derived from stderr.
@@ -251,9 +253,49 @@ var (
 	reBashAssign = regexp.MustCompile(`^\S+: (?:(?:line )?\d+: )?([A-Za-z_]\w*(?:\[[^\]]*\]\+?|\+)=).*: not found$`)
 )
 
+var (
+	// bash 3.2: "sh: line 0: declare: -A: invalid option",
+	// "sh: line 0: shopt: globstar: invalid shell option name".
+	reNewBashOption = regexp.MustCompile(`: ([a-z]+): (\S+): invalid (?:shell )?option(?: name)?$`)
+	// BSD sed: `sed: 1: "f": invalid command code f`.
+	reBSDSed = regexp.MustCompile(`^sed: \d+: ".*`)
+)
+
+// diagnoseMacOS finds causes that only the bash 3.2 and the BSD tools of
+// macOS have.
+func diagnoseMacOS(line string) (Reason, bool) {
+	newBash := func(what string) (Reason, bool) {
+		return Reason{KindBashism, what + " needs a newer bash: macOS has bash 3.2 as both /bin/sh and /bin/bash"}, true
+	}
+	if m := reNewBashOption.FindStringSubmatch(line); m != nil {
+		return newBash(fmt.Sprintf("`%s %s`", m[1], m[2]))
+	}
+	if m := reCmdNotFound.FindStringSubmatch(line); m != nil {
+		if _, ok := bashisms[m[1]]; ok {
+			return newBash("`" + m[1] + "`")
+		}
+		return Reason{KindMissingCommand, fmt.Sprintf("`%s` does not exist in the simulated macOS; a Mac has it only if the user installed it, or if it is one of the few commands the simulation lacks (such as jq and pgrep)", m[1])}, true
+	}
+	if reBadSubst.MatchString(line) {
+		return newBash("parameter expansion such as ${var,,}, ${var^^} or ${var@Q}")
+	}
+	if reSyntax.MatchString(line) {
+		return Reason{KindSyntax, "bash 3.2, the /bin/sh and /bin/bash of macOS, cannot parse the script; &>>, |&, ;& and coproc need a newer bash"}, true
+	}
+	if reBSDSed.MatchString(line) {
+		return Reason{KindUnsupportedOption, "macOS has BSD sed, which cannot parse the sed script; its -i takes the next argument as the backup suffix, so write `sed -i.bak ...`, which GNU sed accepts too"}, true
+	}
+	return Reason{}, false
+}
+
 // diagnose finds the cause behind one stderr line. Rules are ordered from
 // most to least specific; the first that matches wins.
 func diagnose(line string, c Context, busybox bool) (Reason, bool) {
+	if c.MacOS {
+		if r, ok := diagnoseMacOS(line); ok {
+			return r, true
+		}
+	}
 	if m := reInterop.FindStringSubmatch(line); m != nil {
 		return windowsProgram(m[1]), true
 	}

@@ -225,6 +225,11 @@ func (e *Engine) Run(ctx context.Context, opts Options, distros []distro.Distro)
 
 func (e *Engine) runTarget(ctx context.Context, opts Options, spec backend.Spec, d distro.Distro, ref *reference) Outcome {
 	o := Outcome{Distro: d}
+	if d.MacOS {
+		// What macOS lacks is the difference to report, and tools of the
+		// Linux host would hide it.
+		opts.AutoInstall = false
+	}
 	fail := func(err error) Outcome {
 		o.Status, o.Error = Error, err.Error()
 		e.emit(Event{Distro: d.Name, Stage: StageDone, Status: Error})
@@ -311,6 +316,7 @@ func (e *Engine) runTarget(ctx context.Context, opts Options, spec backend.Spec,
 		RefShell:   e.HostShell,
 		HostLocale: e.HostLocale,
 		WSL:        d.WSL,
+		MacOS:      d.MacOS,
 	}
 	for _, m := range o.Env.Mounts {
 		if m.Interpreter != "" {
