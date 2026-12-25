@@ -35,6 +35,7 @@ func TestBuiltinDistros(t *testing.T) {
 		"debian":    {Name: "debian", Image: "debian:latest", PackageManager: APT},
 		"fedora":    {Name: "fedora", Image: "fedora:latest", PackageManager: DNF},
 		"gentoo":    {Name: "gentoo", Image: "gentoo/stage3:latest", PackageManager: Emerge},
+		"macos":     {Name: "macos", Image: "ubuntu:26.04", MacOS: true},
 		"opensuse":  {Name: "opensuse", Image: "opensuse/tumbleweed:latest", PackageManager: Zypper},
 		"ubuntu":    {Name: "ubuntu", Image: "ubuntu:latest", PackageManager: APT},
 		"wsl":       {Name: "wsl", Image: "ubuntu:latest", PackageManager: APT, WSL: true},
@@ -53,7 +54,7 @@ func TestBuiltinDistros(t *testing.T) {
 func TestAllIsSortedByName(t *testing.T) {
 	r := mustRegistry(t, Distro{Name: "aaa", Image: "x:1", PackageManager: APK})
 	got := names(r.All())
-	want := []string{"aaa", "almalinux", "alpine", "archlinux", "debian", "fedora", "gentoo", "opensuse", "ubuntu", "wsl"}
+	want := []string{"aaa", "almalinux", "alpine", "archlinux", "debian", "fedora", "gentoo", "macos", "opensuse", "ubuntu", "wsl"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("All() = %v, want %v", got, want)
 	}
@@ -408,6 +409,19 @@ func TestPackagesFor(t *testing.T) {
 				t.Fatalf("For(%s) = %v, want %v", tt.distro, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPackagesForMacOS(t *testing.T) {
+	p := Packages{Common: []string{"curl"}, PerDistro: map[string][]string{"macos": {"jq"}}}
+	if got := p.For(Distro{Name: "macos", MacOS: true}); !reflect.DeepEqual(got, []string{"jq"}) {
+		t.Fatalf("For(macos) = %v, want only what was asked for macos", got)
+	}
+}
+
+func TestMacOSHasNoVersions(t *testing.T) {
+	if _, err := mustRegistry(t).Parse("macos:15"); err == nil || !strings.Contains(err.Error(), "version cannot be chosen") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

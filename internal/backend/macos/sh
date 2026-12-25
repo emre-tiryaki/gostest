@@ -1,0 +1,12 @@
+#!/bin/dash
+# gostest: /bin/sh of the container; runs the shell of the simulated macOS.
+# Darling shows the container's files under /Volumes/SystemRoot. A link at the
+# working directory's own path keeps that prefix out of what pwd prints.
+# shellcheck disable=SC2016 # expanded by the inner shell
+exec /opt/darling/bin/darling shell /bin/bash -c '
+	[ -e "$0" ] || { mkdir -p "${0%/*}/" && ln -s "/Volumes/SystemRoot$0" "$0"; }
+	cd "$0" 2>/dev/null || {
+		echo "gostest: cannot open $0 as user $(id -u); the command did not run" >&2
+		exit 1
+	}
+	exec /bin/sh "$@"' "$PWD" "$@"

@@ -871,7 +871,7 @@ func TestListDistros(t *testing.T) {
 	h.writeConfig(t, `{"custom_distros": [{"name": "mine", "image": "registry.local/mine:1", "package_manager": "apk"}]}`)
 	expectExit(t, h, h.run("--list"), ExitOK)
 	out := h.stdout.String()
-	for _, want := range []string{"alpine", "alpine:latest", "apk", "gentoo/stage3:latest", "emerge", "mine", "registry.local/mine:1"} {
+	for _, want := range []string{"alpine", "alpine:latest", "apk", "gentoo/stage3:latest", "emerge", "mine", "registry.local/mine:1", "Any distro except macos accepts a tag"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--list should contain %q:\n%s", want, out)
 		}
@@ -887,7 +887,7 @@ func TestListDistros(t *testing.T) {
 			if !isDefault {
 				t.Errorf("default distro not marked: %q", l)
 			}
-		case "gentoo", "mine", "opensuse", "almalinux", "wsl":
+		case "gentoo", "mine", "opensuse", "almalinux", "macos", "wsl":
 			if isDefault {
 				t.Errorf("non-default distro marked: %q", l)
 			}

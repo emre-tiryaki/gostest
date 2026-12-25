@@ -687,7 +687,7 @@ func (a *App) list(reg *distro.Registry) {
 		}
 		fmt.Fprintf(a.Stdout, "%-12s %-32s %-8s %s\n", d.Name, d.Image, d.PackageManager, mark)
 	}
-	fmt.Fprintln(a.Stdout, "\nAny distro accepts a tag, e.g. ubuntu:22.04 or alpine:3.18.")
+	fmt.Fprintln(a.Stdout, "\nAny distro except macos accepts a tag, e.g. ubuntu:22.04 or alpine:3.18.")
 }
 
 // progress shows one line per distribution plus a counter line at the

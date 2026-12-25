@@ -1,0 +1,42 @@
+#!/bin/bash
+# gostest: installs the newest Darling nightly build; $1 is the user ID that
+# commands run as. Nightly builds are deleted after 7 days, so none can be
+# pinned here.
+set -euo pipefail
+bucket=https://objectstorage.eu-frankfurt-1.oraclecloud.com/n/frkl6trjljgg/b/darlinghq/o
+arch=$(uname -m)
+[ "$arch" != aarch64 ] || arch=arm64
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl xdg-user-dirs xz-utils
+rm -rf /var/lib/apt/lists/*
+
+src=$(dirname "$(realpath "$0")")
+cd "$(mktemp -d)"
+sums=$(curl -fsS --retry 3 "$bucket?prefix=nightly/&limit=1000" | grep -o 'nightly/[0-9]*/[^"]*-SHA256SUMS' | sort | tail -n 1)
+build=${sums%-SHA256SUMS}
+for f in SHA256SUMS macho.tar.xz "host-$arch.tar.xz"; do
+	curl -fsS --retry 3 -O "$bucket/$build-$f"
+done
+sha256sum -c --ignore-missing ./*-SHA256SUMS
+for f in ./*.tar.xz; do
+	tar -xJf "$f" -C /
+done
+rm -rf "$PWD"
+cd /
+
+# Without the setuid bit Darling needs no privileges (DARLING_NONROOT), and
+# with every file readable it has nothing to warn about at startup.
+chmod u-s /opt/darling/bin/darling
+chmod -R a+rX /opt/darling
+userdel -r ubuntu 2>/dev/null || true
+useradd -m -o -u "$1" gostest
+chmod a+x /root # a working directory of root may be mounted below it
+runuser -u gostest -- /opt/darling/bin/darling shell /usr/bin/true
+runuser -u gostest -- /opt/darling/bin/darling shutdown || true
+
+mv "$DPREFIX/usr/bin/grep" "$DPREFIX/usr/libexec/gostest-grep"
+install -o gostest -m 755 "$src/grep" "$DPREFIX/usr/bin/grep"
+install -m 755 "$src/sh" /usr/local/bin/gostest-sh
+ln -sf /usr/local/bin/gostest-sh /bin/sh

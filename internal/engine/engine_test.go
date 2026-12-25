@@ -1685,3 +1685,30 @@ func TestAutoInstallSkipsWindowsProgramsOnWSL(t *testing.T) {
 		})
 	}
 }
+
+// A command macOS lacks is a difference to report, not one to install or to
+// mount from the Linux host.
+func TestMacOSIsTestedAsItIs(t *testing.T) {
+	host := &fakeHost{result: backend.Result{Stdout: "ok\n"}}
+	c := newFakeContainers()
+	c.results["a:latest"] = backend.Result{Stderr: "/bin/sh: timeout: command not found\n", ExitCode: 127}
+	e := newEngine(host, c)
+	e.HostTool = func(name string) (backend.Mount, bool) {
+		t.Errorf("HostTool(%q) called", name)
+		return backend.Mount{}, false
+	}
+	ds := distros("a")
+	ds[0].MacOS = true
+	o := run(t, e, Options{Command: "timeout 1 x", AutoInstall: true, Dependencies: []string{"timeout"}}, ds).Outcomes[0]
+	if calls := c.provided(); len(calls) != 0 {
+		t.Errorf("Provide calls = %+v, want none", calls)
+	}
+	if n := len(c.probeSpecs()); n != 0 {
+		t.Errorf("%d probes, want none", n)
+	}
+	if o.Status != Fail || !slices.ContainsFunc(o.Reasons, func(r explain.Reason) bool {
+		return r.Kind == explain.KindMissingCommand && strings.Contains(r.Message, "macOS")
+	}) {
+		t.Errorf("outcome = %+v, want timeout reported as missing on macOS", o)
+	}
+}

@@ -780,3 +780,48 @@ func TestWSLKernelRelease(t *testing.T) {
 	// The host is WSL too: the release is not what differs.
 	mustNotFind(t, explain(backend.Result{Stdout: "6.6.1-microsoft-standard-WSL2\n"}, got, wslCtx), KindWSL)
 }
+
+var macosCtx = Context{Distro: "macos", Shell: "bash 3.2", RefShell: "bash", MacOS: true}
+
+// The same error has several causes, so the reason only offers them: "cat <(x)",
+// "coproc P (x)" and a stray "(" all stop at the "(".
+const macosSyntax = "if it uses process substitution, <(...) or >(...), run the script with /bin/bash, as the /bin/sh of macOS does not have it; &>>, |&, ;& and coproc need a newer bash"
+
+func TestMacOSDifferences(t *testing.T) {
+	// Messages of bash 3.2 and the BSD tools.
+	tests := []struct {
+		stderr string
+		kind   Kind
+		want   string
+	}{
+		{"./a.sh: line 2: declare: -A: invalid option", KindBashism, "`declare -A` needs a newer bash"},
+		{"/bin/sh: line 0: shopt: globstar: invalid shell option name", KindBashism, "`shopt globstar` needs a newer bash"},
+		{"/bin/sh: mapfile: command not found", KindBashism, "`mapfile` needs a newer bash"},
+		{"/bin/sh: ${x,,}: bad substitution", KindBashism, "${var,,}"},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `>'", KindSyntax, macosSyntax},
+		{"sed: 1: \"f\": invalid command code f", KindUnsupportedOption, "sed -i.bak"},
+		{"sed: 1: \"1i hello\": command i expects \\ followed by text", KindUnsupportedOption, "BSD sed"},
+		{"date: illegal option -- d", KindUnsupportedOption, "`-d`"},
+		{"grep: invalid option -- P", KindUnsupportedOption, "`-P`"},
+		{"/bin/sh: timeout: command not found", KindMissingCommand, "macOS"},
+		{"env: python3: No such file or directory", KindMissingCommand, "macOS"},
+		{"xargs: jq: No such file or directory", KindMissingCommand, "macOS"},
+		{"/bin/sh: coproc: command not found", KindBashism, "`coproc` needs a newer bash"},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `('", KindSyntax, macosSyntax},
+		{"/bin/sh: -c: line 0: syntax error near unexpected token `<'", KindSyntax, macosSyntax},
+		{"gostest: cannot open /root/my dir as user 1000; the command did not run", KindPermission, "user 1000 cannot open the working directory `/root/my dir`"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.stderr, func(t *testing.T) {
+			r := mustFind(t, explainStderr(tt.stderr+"\n", 0, 1, macosCtx), tt.kind, tt.want)
+			if strings.Contains(r.Message, "--pkg") {
+				t.Errorf("packages cannot be installed on macOS: %q", r.Message)
+			}
+		})
+	}
+}
+
+func TestBash4HintsAreOnlyForMacOS(t *testing.T) {
+	mustFind(t, explainStderr("sh: mapfile: command not found\n", 0, 127, dashCtx), KindBashism, "while read")
+	mustNotFind(t, explainStderr("sed: 1: \"f\": invalid command code f\n", 0, 1, dashCtx), KindUnsupportedOption)
+}

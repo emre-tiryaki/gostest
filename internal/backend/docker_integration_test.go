@@ -192,6 +192,9 @@ func TestIntegrationProvideMissingCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dist := range reg.All() {
+		if dist.MacOS {
+			continue // has no package manager
+		}
 		t.Run(dist.Name, func(t *testing.T) {
 			t.Parallel()
 			d := realDocker(t)
