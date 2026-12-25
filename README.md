@@ -375,7 +375,8 @@ does not refresh base images.
 ### Cleaning up
 
 Containers are always removed as soon as their command finishes or times
-out. The images stay, so the next run starts fast. With `--cleanup` (or
+out (only killing gostest itself, as with `kill -9`, can leave one behind,
+named `gostest-...`). The images stay, so the next run starts fast. With `--cleanup` (or
 `"cleanup": true`), gostest removes them when the run ends, even after
 Ctrl-C: every `gostest/...` image it built or reused (from `--pkg` and
 automatic installation) and every base image it had to pull. Base images

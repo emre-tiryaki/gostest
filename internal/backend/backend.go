@@ -85,8 +85,9 @@ type Environment struct {
 }
 
 // ProbeCommand prints what /bin/sh resolves to. The ls fallback covers
-// images without readlink.
-const ProbeCommand = "readlink -f /bin/sh 2>/dev/null || ls -l /bin/sh"
+// images without readlink. It always succeeds, so a failure means that
+// /bin/sh itself does not run.
+const ProbeCommand = "readlink -f /bin/sh 2>/dev/null || ls -l /bin/sh || true"
 
 // ShellName turns ProbeCommand output (or a resolved path) into a shell
 // name such as "dash", "bash" or "busybox ash".

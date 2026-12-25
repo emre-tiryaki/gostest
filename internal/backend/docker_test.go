@@ -29,8 +29,15 @@ type fakeEngine struct {
 	probe    map[string]string            // image -> probe stdout
 	buildErr string                       // non-empty: builds fail with this stderr
 	rmErr    map[string]string            // ref -> stderr of a failing image rm
+	inspErr  string                       // non-empty: image inspect fails with this stderr
+	listErr  string                       // non-empty: image ls fails with this stderr
+	onList   func()                       // non-nil: called by image ls before it answers
 	builds   int
 	pullGate chan struct{} // non-nil: pulls wait for it to close
+
+	// startedAt is what inspecting a container reports, "" when the
+	// container does not exist.
+	startedAt string
 
 	// listPrefix is the registry "images" shows before local names.
 	listPrefix string
@@ -46,6 +53,8 @@ func newFakeEngine() *fakeEngine {
 		remote: map[string]string{},
 		rmErr:  map[string]string{},
 		probe:  map[string]string{},
+
+		startedAt: "2026-12-25T10:50:48.627314157Z",
 	}
 }
 
@@ -85,6 +94,18 @@ func (f *fakeEngine) Exec(ctx context.Context, stdin io.Reader, name string, arg
 		id, ok := f.images[ref]
 		labels := f.labels[ref]
 		f.mu.Unlock()
+		if args[1] == "ls" {
+			if f.onList != nil {
+				f.onList()
+			}
+			if f.listErr != "" {
+				return nil, []byte(f.listErr), 1, nil
+			}
+			return []byte(id), nil, 0, nil
+		}
+		if f.inspErr != "" {
+			return nil, []byte(f.inspErr), 1, nil
+		}
 		if !ok {
 			return nil, []byte("Error: No such image: " + ref + "\n"), 1, nil
 		}
@@ -143,6 +164,11 @@ func (f *fakeEngine) Exec(ctx context.Context, stdin io.Reader, name string, arg
 		return nil, nil, 0, nil
 	case "rm":
 		return nil, nil, 0, nil
+	case "container":
+		if f.startedAt == "" {
+			return []byte("\n"), []byte("Error response from daemon: No such container: " + args[len(args)-1] + "\n"), 1, nil
+		}
+		return []byte(f.startedAt + "\n"), nil, 0, nil
 	case "run":
 		image, command := args[len(args)-3], args[len(args)-1]
 		if f.run != nil {
@@ -236,10 +262,8 @@ func TestDockerRunArguments(t *testing.T) {
 		t.Fatalf("got %d run calls", len(runs))
 	}
 	args := runs[0]
-	for _, want := range []string{"--rm", "--pull=never"} {
-		if !slices.Contains(args, want) {
-			t.Errorf("args %v missing %q", args, want)
-		}
+	if !slices.Contains(args, "--pull=never") {
+		t.Errorf("args %v missing --pull=never", args)
 	}
 	if name := argAfter(args, "--name"); !strings.HasPrefix(name, "gostest-") {
 		t.Errorf("container name = %q, want gostest- prefix", name)
@@ -328,28 +352,62 @@ func TestDockerRunResult(t *testing.T) {
 	}
 }
 
-func TestDockerRunEngineErrorIsAnError(t *testing.T) {
-	f := newFakeEngine()
-	f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
-		return nil, []byte("docker: Error response from daemon: No such image: alpine:latest.\n"), 125, nil
+func TestDockerRunContainerThatDidNotStartIsAnError(t *testing.T) {
+	tests := []struct {
+		name, startedAt, stderr string
+		code                    int
+	}{
+		{"no container", "", "docker: Error response from daemon: No such image: alpine:latest", 125},
+		{"mount failure", "0001-01-01T00:00:00Z", "docker: Error response from daemon: error mounting", 125},
+		{"not executable", "0001-01-01T00:00:00Z", "docker: Error response from daemon: permission denied", 126},
+		{"no entrypoint", "0001-01-01T00:00:00Z", "docker: Error response from daemon: stat /bin/sh: no such file or directory", 127},
+		{"podman", "0001-01-01 00:00:00 +0000 UTC", "Error: crun: executable file not found", 127},
+		{"unfamiliar message", "", "something new went wrong", 125},
 	}
-	_, err := newTestDocker(f).Run(context.Background(), Spec{Command: "x", Image: "alpine:latest"})
-	if err == nil || !strings.Contains(err.Error(), "No such image") {
-		t.Fatalf("err = %v, want engine error", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeEngine()
+			f.startedAt = tt.startedAt
+			f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
+				return nil, []byte(tt.stderr + "\n"), tt.code, nil
+			}
+			_, err := newTestDocker(f).Run(context.Background(), Spec{Command: "x", Image: "alpine:latest"})
+			if err == nil || !strings.Contains(err.Error(), tt.stderr) {
+				t.Fatalf("err = %v, want engine error", err)
+			}
+		})
 	}
 }
 
-func TestDockerRunCommandExiting125IsAResult(t *testing.T) {
-	f := newFakeEngine()
-	f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
-		return nil, []byte("my tool failed\n"), 125, nil
+func TestDockerRunCommandLookingLikeAnEngineErrorIsAResult(t *testing.T) {
+	for _, code := range []int{125, 126, 127} {
+		for _, stderr := range []string{"", "my tool failed\n", "Error: boom\n", "docker: boom\n", "x: Error response from daemon: boom\n"} {
+			f := newFakeEngine()
+			f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
+				return nil, []byte(stderr), code, nil
+			}
+			res, err := newTestDocker(f).Run(context.Background(), Spec{Command: "x", Image: "alpine"})
+			if err != nil {
+				t.Errorf("exit %d with %q is not an engine error: %v", code, stderr, err)
+			} else if res.ExitCode != code || res.Stderr != stderr {
+				t.Errorf("result = %+v, want exit %d with %q", res, code, stderr)
+			}
+		}
 	}
-	res, err := newTestDocker(f).Run(context.Background(), Spec{Command: "exit 125", Image: "alpine"})
-	if err != nil {
-		t.Fatalf("a command exiting 125 is not an engine error: %v", err)
-	}
-	if res.ExitCode != 125 {
-		t.Fatalf("exit code = %d", res.ExitCode)
+}
+
+func TestDockerRunInspectsOnlyEngineExitCodes(t *testing.T) {
+	for _, code := range []int{0, 1, 124, 128, 137} {
+		f := newFakeEngine()
+		f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
+			return nil, nil, code, nil
+		}
+		if _, err := newTestDocker(f).Run(context.Background(), Spec{Command: "x", Image: "alpine"}); err != nil {
+			t.Fatal(err)
+		}
+		if c := f.callsTo("container"); len(c) != 0 {
+			t.Errorf("exit %d: unneeded engine calls %v", code, c)
+		}
 	}
 }
 
@@ -384,8 +442,8 @@ func TestDockerRunTimeoutRemovesContainer(t *testing.T) {
 	}
 	name := argAfter(f.callsTo("run")[0], "--name")
 	rms := f.callsTo("rm")
-	if len(rms) != 1 || !slices.Equal(rms[0], []string{"rm", "-f", name}) {
-		t.Fatalf("rm calls = %v, want rm -f %s", rms, name)
+	if len(rms) != 1 || !slices.Equal(rms[0], []string{"rm", "-f", "-v", name}) {
+		t.Fatalf("rm calls = %v, want rm -f -v %s", rms, name)
 	}
 }
 
@@ -403,13 +461,22 @@ func TestDockerRunCancellationRemovesContainer(t *testing.T) {
 	}
 }
 
-func TestDockerRunSuccessDoesNotRemove(t *testing.T) {
-	f := newFakeEngine()
-	if _, err := newTestDocker(f).Run(context.Background(), Spec{Command: "true", Image: "alpine"}); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.callsTo("rm")) != 0 {
-		t.Fatal("--rm already removes finished containers")
+func TestDockerRunRemovesContainer(t *testing.T) {
+	for _, code := range []int{0, 1, 125} {
+		for _, startedAt := range []string{"2026-12-25T10:50:48Z", "0001-01-01T00:00:00Z"} {
+			f := newFakeEngine()
+			f.startedAt = startedAt
+			f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
+				return nil, nil, code, nil
+			}
+			_, _ = newTestDocker(f).Run(context.Background(), Spec{Command: "x", Image: "alpine"})
+			name := argAfter(f.callsTo("run")[0], "--name")
+			// It is inspected before, and -v also removes its anonymous volumes.
+			want := []string{"rm", "-f", "-v", name}
+			if last := f.calls[len(f.calls)-1]; !slices.Equal(last, want) || len(f.callsTo("rm")) != 1 {
+				t.Errorf("exit %d: calls = %v, want a single, last %v", code, f.calls, want)
+			}
+		}
 	}
 }
 
@@ -837,15 +904,38 @@ func TestPrepareInvalidPackage(t *testing.T) {
 	}
 }
 
-func TestPrepareProbeFailureIsNotFatal(t *testing.T) {
+func TestPrepareImageWithoutAWorkingShell(t *testing.T) {
+	tests := []struct {
+		name, stderr string
+		code         int
+		err          error
+	}{
+		{"missing", "[FATAL tini (7)] exec /bin/sh failed: No such file or directory", 127, nil},
+		{"wrong architecture", "[FATAL tini (7)] exec /bin/sh failed: Exec format error", 126, nil},
+		{"engine failure", "exec: docker: killed", -1, errors.New("exec: docker: killed")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeEngine()
+			f.images["alpine:latest"] = "sha256:aaa"
+			f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
+				return nil, []byte(tt.stderr + "\n"), tt.code, tt.err
+			}
+			_, err := newTestDocker(f).Prepare(context.Background(), alpine, nil, false)
+			if err == nil || !strings.Contains(err.Error(), tt.stderr) || !strings.Contains(err.Error(), "alpine") {
+				t.Fatalf("err = %v, want the image and %q", err, tt.stderr)
+			}
+		})
+	}
+}
+
+func TestPrepareUnidentifiedShellIsNotFatal(t *testing.T) {
 	f := newFakeEngine()
 	f.images["alpine:latest"] = "sha256:aaa"
-	f.run = func(context.Context, string, string) ([]byte, []byte, int, error) {
-		return nil, []byte("sh: readlink: not found\n"), 127, nil
-	}
+	f.probe["alpine:latest"] = ""
 	env, err := newTestDocker(f).Prepare(context.Background(), alpine, nil, false)
 	if err != nil {
-		t.Fatalf("probe failure must not fail Prepare: %v", err)
+		t.Fatalf("the shell runs, so Prepare must not fail: %v", err)
 	}
 	if env.Shell != "unknown" {
 		t.Fatalf("Shell = %q, want unknown", env.Shell)
@@ -1323,6 +1413,54 @@ func TestCleanupKeepsImagesThatExistedBefore(t *testing.T) {
 	}
 	if _, ok := f.images["alpine:latest"]; !ok {
 		t.Fatal("a base image that was already there must be kept")
+	}
+}
+
+func TestPrepareDoesNotTakeAnEngineErrorForAMissingImage(t *testing.T) {
+	const down = "failed to connect to the docker API\n"
+	tests := []struct{ name, image, inspErr, listErr string }{
+		{"engine down", "alpine:latest", down, down},
+		{"only inspect failed", "alpine:latest", down, ""},
+		{"image without a tag", "alpine", down, ""},
+		{"registry with a port and no tag", "localhost:5000/alpine", down, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFakeEngine()
+			dist := alpine
+			dist.Image = tt.image
+			for _, ref := range []string{"alpine:latest", "localhost:5000/alpine:latest"} {
+				f.images[ref] = "sha256:aaa"
+			}
+			f.remote[tt.image] = "sha256:new"
+			f.inspErr, f.listErr = tt.inspErr, tt.listErr
+			d := newTestDocker(f)
+			if _, err := d.Prepare(context.Background(), dist, nil, false); err == nil || !strings.Contains(err.Error(), "failed to connect") {
+				t.Errorf("err = %v, want the engine's error", err)
+			}
+			if c := f.callsTo("pull"); len(c) != 0 {
+				t.Errorf("pulled %v, but the image may be there", c)
+			}
+			if err := d.Cleanup(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.removed(); len(got) != 0 {
+				t.Errorf("Cleanup removed %v, which was there before the run", got)
+			}
+		})
+	}
+}
+
+func TestPrepareImagePulledWhileLookingForIt(t *testing.T) {
+	// ubuntu and wsl share an image: the pull of one can end between the
+	// inspect and the ls of the other.
+	f := newFakeEngine()
+	f.images["alpine:latest"] = "sha256:aaa"
+	f.inspErr = "Error: No such image: alpine:latest\n"
+	f.onList = func() { f.inspErr = "" }
+	env, err := newTestDocker(f).Prepare(context.Background(), alpine, nil, false)
+	if err != nil || env.ImageID != "sha256:aaa" {
+		t.Fatalf("env = %+v, err = %v; want the image that just arrived", env, err)
 	}
 }
 

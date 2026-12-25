@@ -541,7 +541,7 @@ func commandList(cmds []string) string {
 func cacheKey(opts Options, env backend.Environment) string {
 	// The first part changes with the layout of cachedResult and with how
 	// containers run, so older entries are not read.
-	parts := []string{"result-v3", env.ImageID, opts.Command, opts.Dir, opts.Fingerprint, opts.Timeout.String()}
+	parts := []string{"result-v4", env.ImageID, opts.Command, opts.Dir, opts.Fingerprint, opts.Timeout.String()}
 	for _, m := range env.Mounts {
 		parts = append(parts, "mount", m.Target, m.Hash)
 	}

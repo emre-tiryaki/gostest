@@ -51,6 +51,14 @@ func TestProbeCommandFallsBack(t *testing.T) {
 	}
 }
 
+func TestProbeCommandSucceedsWithoutTools(t *testing.T) {
+	// Only a shell that does not run may fail the probe.
+	res := runLocal(t, Spec{Command: "PATH=/nonexistent; " + ProbeCommand})
+	if res.ExitCode != 0 || ShellName(res.Stdout) != "unknown" {
+		t.Errorf("result = %+v, want exit 0 and an unknown shell", res)
+	}
+}
+
 func TestProbeCommandOnHost(t *testing.T) {
 	res := runLocal(t, Spec{Command: ProbeCommand})
 	if res.ExitCode != 0 {

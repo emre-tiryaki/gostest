@@ -578,18 +578,27 @@ func TestNoCacheRunsAgainAndRefreshes(t *testing.T) {
 	}
 }
 
-func TestCacheIgnoresResultsFromWithoutInit(t *testing.T) {
+func TestCacheIgnoresResultsOfOlderVersions(t *testing.T) {
+	for _, version := range []string{
+		"result-v2", // containers without an init process
+		"result-v3", // engine errors exiting 126 or 127 were stored as results
+	} {
+		testCacheIgnoresVersion(t, version)
+	}
+}
+
+func testCacheIgnoresVersion(t *testing.T, version string) {
+	t.Helper()
 	c := newFakeContainers()
 	e := cachedEngine(t, &fakeHost{}, c)
 	opts := Options{Command: "kill -TERM $$", Fingerprint: "fp", Timeout: time.Minute}
-	// The key under which containers without an init process stored results.
-	old := cache.Key("result-v2", "sha256:a", opts.Command, opts.Dir, opts.Fingerprint, opts.Timeout.String())
+	old := cache.Key(version, "sha256:a", opts.Command, opts.Dir, opts.Fingerprint, opts.Timeout.String())
 	c.envs["a"] = backend.Environment{Image: "a:latest", ImageID: "sha256:a"}
 	if err := e.Cache.Put(old, newCachedResult(backend.Result{})); err != nil {
 		t.Fatal(err)
 	}
 	if rep := run(t, e, opts, distros("a")); rep.Outcomes[0].Cached {
-		t.Fatal("a result of a container without an init must not be reused")
+		t.Errorf("a %s entry must not be reused", version)
 	}
 }
 
