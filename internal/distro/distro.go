@@ -309,9 +309,14 @@ func ProvideScript(pm PackageManager, cmds []string) (string, error) {
 	case Pacman:
 		return "pacman -Syu --noconfirm && " + loop(`pacman -S --noconfirm --needed "$c"`), nil
 	case Zypper:
-		return "zypper --non-interactive refresh && { " + loop(`zypper --non-interactive install --no-recommends "/usr/bin/$c"`) + "; zypper clean --all; }", nil
+		// Tumbleweed's metadata has no file lists, so a path resolves
+		// only when a package declares it: fall back to the package of
+		// the same name.
+		return "zypper --non-interactive refresh && { " + loop(`zypper --non-interactive install --no-recommends "/usr/bin/$c" || zypper --non-interactive install --no-recommends "$c"`) + "; zypper clean --all; }", nil
 	default: // Emerge
-		return "(emerge-webrsync --quiet || emerge --sync --quiet) && " + loop(`emerge --quiet --noreplace "$c"`), nil
+		// emerge refuses a name that several categories share (app-misc/jq
+		// and dev-python/jq): prefer the categories that ship programs.
+		return "(emerge-webrsync --quiet || emerge --sync --quiet) && " + loop(`p=$(cd /var/db/repos/gentoo && ls -d app-*/"$c" dev-build/"$c" dev-debug/"$c" dev-lang/"$c" dev-util/"$c" dev-vcs/"$c" net-*/"$c" sys-*/"$c" 2>/dev/null | grep -Ev '^app-(emacs|vim|xemacs)/|-libs/' | head -n 1); emerge --quiet --noreplace "${p:-$c}"`), nil
 	}
 }
 
