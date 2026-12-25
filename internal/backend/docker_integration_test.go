@@ -147,47 +147,34 @@ func TestIntegrationInstallsPackages(t *testing.T) {
 	}
 }
 
+// Every built-in distribution installs a missing command and skips one no
+// package provides. The first run on Gentoo is slow: it syncs the repository
+// and may compile jq.
 func TestIntegrationProvideMissingCommands(t *testing.T) {
-	d := realDocker(t)
-	env := prepare(t, d, alpine, nil)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-	got, err := d.Provide(ctx, env, []string{"jq", "gostest-no-such-command"}, false)
-	if err != nil {
-		t.Fatalf("Provide: %v", err)
-	}
-	if len(got.Provided) != 1 || got.Provided[0] != "jq" {
-		t.Fatalf("Provided = %v, want [jq]", got.Provided)
-	}
-	res, err := d.Run(ctx, Spec{Image: got.Image, Command: "echo '{\"a\":1}' | jq -c .a"})
+	reg, err := distro.NewRegistry()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Stdout != "1\n" || res.ExitCode != 0 {
-		t.Fatalf("jq did not run in the derived image: %+v", res)
-	}
-}
-
-// openSUSE has no file lists to resolve /usr/bin/jq with, and on Gentoo the
-// name jq is shared by app-misc/jq and dev-python/jq. The first run on
-// Gentoo is slow: it syncs the repository and may compile jq.
-func TestIntegrationProvideByPackageName(t *testing.T) {
-	for _, dist := range []distro.Distro{
-		{Name: "opensuse", Image: "opensuse/tumbleweed:latest", PackageManager: distro.Zypper},
-		{Name: "gentoo", Image: "gentoo/stage3:latest", PackageManager: distro.Emerge},
-	} {
+	for _, dist := range reg.All() {
 		t.Run(dist.Name, func(t *testing.T) {
 			t.Parallel()
 			d := realDocker(t)
 			env := prepare(t, d, dist, nil)
 			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 			defer cancel()
-			got, err := d.Provide(ctx, env, []string{"jq"}, false)
+			got, err := d.Provide(ctx, env, []string{"jq", "gostest-no-such-command"}, false)
 			if err != nil {
 				t.Fatalf("Provide: %v", err)
 			}
 			if len(got.Provided) != 1 || got.Provided[0] != "jq" {
 				t.Fatalf("Provided = %v, want [jq]", got.Provided)
+			}
+			res, err := d.Run(ctx, Spec{Image: got.Image, Command: "echo '{\"a\":1}' | jq -c .a"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Stdout != "1\n" || res.ExitCode != 0 {
+				t.Fatalf("jq did not run in the derived image: %+v", res)
 			}
 		})
 	}
