@@ -204,6 +204,7 @@ var bashisms = map[string]string{
 	"caller":    "caller is bash-only and has no POSIX equivalent",
 	"compgen":   "programmable completion only exists in bash",
 	"complete":  "programmable completion only exists in bash",
+	"coproc":    "use a background job and a named pipe (mkfifo) instead",
 	"compopt":   "programmable completion only exists in bash",
 	"dirs":      "use cd (and remember the old directory) instead",
 	"disown":    "start the job with nohup instead",
@@ -259,28 +260,34 @@ var (
 	reNewBashOption = regexp.MustCompile(`: ([a-z]+): (\S+): invalid (?:shell )?option(?: name)?$`)
 	// BSD sed: `sed: 1: "f": invalid command code f`.
 	reBSDSed = regexp.MustCompile(`^sed: \d+: ".*`)
+	// Printed by the /bin/sh of the simulated macOS (backend/macos/sh).
+	reNoWorkingDir = regexp.MustCompile(`^gostest: cannot open (.+) as user (\d+); the command did not run$`)
+	// bash 3.2 in POSIX mode: "cat <(x)" stops at the "(", "cat < <(x)" at the "<".
+	reProcessSubst = regexp.MustCompile("syntax error near unexpected token `[(<]'$")
 )
+
+// needsNewerBash explains the use of a feature that bash 3.2 lacks.
+func needsNewerBash(what string) Reason {
+	return Reason{KindBashism, what + " needs a newer bash: macOS has bash 3.2 as both /bin/sh and /bin/bash"}
+}
 
 // diagnoseMacOS finds causes that only the bash 3.2 and the BSD tools of
 // macOS have.
 func diagnoseMacOS(line string) (Reason, bool) {
-	newBash := func(what string) (Reason, bool) {
-		return Reason{KindBashism, what + " needs a newer bash: macOS has bash 3.2 as both /bin/sh and /bin/bash"}, true
+	if m := reNoWorkingDir.FindStringSubmatch(line); m != nil {
+		return Reason{KindPermission, fmt.Sprintf("the command did not run: user %s cannot open the working directory `%s`, and commands do not run as root in the simulated macOS; let others read it (chmod o+rx) or test a copy that they can read", m[2], m[1])}, true
 	}
 	if m := reNewBashOption.FindStringSubmatch(line); m != nil {
-		return newBash(fmt.Sprintf("`%s %s`", m[1], m[2]))
-	}
-	if m := reCmdNotFound.FindStringSubmatch(line); m != nil {
-		if _, ok := bashisms[m[1]]; ok {
-			return newBash("`" + m[1] + "`")
-		}
-		return Reason{KindMissingCommand, fmt.Sprintf("`%s` does not exist in the simulated macOS; a Mac has it only if the user installed it, or if it is one of the few commands the simulation lacks (such as jq and pgrep)", m[1])}, true
+		return needsNewerBash(fmt.Sprintf("`%s %s`", m[1], m[2])), true
 	}
 	if reBadSubst.MatchString(line) {
-		return newBash("parameter expansion such as ${var,,}, ${var^^} or ${var@Q}")
+		return needsNewerBash("parameter expansion such as ${var,,}, ${var^^} or ${var@Q}"), true
+	}
+	if reProcessSubst.MatchString(line) {
+		return Reason{KindSyntax, "the /bin/sh of macOS, bash 3.2 in POSIX mode, cannot parse process substitution <(...); run the script with /bin/bash, which can"}, true
 	}
 	if reSyntax.MatchString(line) {
-		return Reason{KindSyntax, "bash 3.2, the /bin/sh and /bin/bash of macOS, cannot parse the script; &>>, |&, ;& and coproc need a newer bash"}, true
+		return Reason{KindSyntax, "bash 3.2, the /bin/sh and /bin/bash of macOS, cannot parse the script; &>>, |&, ;& and coproc need a newer bash, and >(...) only works in /bin/bash"}, true
 	}
 	if reBSDSed.MatchString(line) {
 		return Reason{KindUnsupportedOption, "macOS has BSD sed, which cannot parse the sed script; its -i takes the next argument as the backup suffix, so write `sed -i.bak ...`, which GNU sed accepts too"}, true
@@ -418,6 +425,9 @@ func notFound(name string, c Context) Reason {
 		return windowsProgram(name)
 	}
 	if hint, ok := bashisms[name]; ok {
+		if c.MacOS {
+			return needsNewerBash("`" + name + "`")
+		}
 		return Reason{KindBashism, fmt.Sprintf("`%s` is not available%s: it is a bash/ksh feature, %s", name, shellDesc(c), hint)}
 	}
 	if interp, ok := c.MountedInterpreters[name]; ok {
@@ -429,6 +439,9 @@ func notFound(name string, c Context) Reason {
 	}
 	if strings.Contains(name, "/") {
 		return Reason{KindMissingInterpreter, fmt.Sprintf("`%s` could not be executed: the file or the interpreter in its shebang line does not exist here", name)}
+	}
+	if c.MacOS {
+		return Reason{KindMissingCommand, fmt.Sprintf("`%s` does not exist in the simulated macOS; a Mac has it only if the user installed it, or if it is one of the few commands the simulation lacks (such as jq and pgrep)", name)}
 	}
 	distro := c.Distro
 	if distro == "" {
