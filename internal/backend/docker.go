@@ -74,11 +74,14 @@ func NewDocker(binary string) *Docker {
 func (d *Docker) Name() string { return d.Binary }
 
 const (
-	removeTimeout = 15 * time.Second
-	probeTimeout  = time.Minute
-	// engineExitCode is what docker/podman run return for their own errors.
-	engineExitCode = 125
+	inspectTimeout = 15 * time.Second
+	removeTimeout  = 15 * time.Second
+	probeTimeout   = time.Minute
 )
+
+// engineExitCodes are what docker/podman run return for their own errors.
+// Commands can exit with them too.
+var engineExitCodes = []int{125, 126, 127}
 
 // Available reports whether the container engine can be reached.
 func (d *Docker) Available(ctx context.Context) error {
@@ -92,10 +95,10 @@ func (d *Docker) Available(ctx context.Context) error {
 	return nil
 }
 
-// Run executes spec inside a new, automatically removed container. The
+// Run executes spec inside a new container and removes it. The
 // working directory is bind-mounted read-only, at the same path as on the
-// host when that is safe (see MountPoint), and so are spec.Mounts. On timeout or cancellation the
-// container is force-removed.
+// host when that is safe (see MountPoint), and so are spec.Mounts. A
+// container that did not start is an error, whatever the engine printed.
 func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 	if strings.Contains(spec.Dir, ":") {
 		return Result{}, fmt.Errorf("cannot mount %q: paths containing ':' are not supported", spec.Dir)
@@ -106,7 +109,7 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 		}
 	}
 	name := "gostest-" + randomHex(8)
-	args := []string{"run", "--rm", "--init", "--name", name, "--pull=never"}
+	args := []string{"run", "--init", "--name", name, "--pull=never"}
 	if spec.Dir != "" {
 		target := MountPoint(spec.Dir)
 		args = append(args, "-v", spec.Dir+":"+target+":ro", "-w", target)
@@ -118,6 +121,9 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 
 	runCtx, cancel := withTimeout(ctx, spec.Timeout)
 	defer cancel()
+	// Not --rm: started needs the finished container. This also stops a
+	// container whose CLI client was killed.
+	defer d.remove(name)
 	start := time.Now()
 	stdout, stderr, code, err := d.Exec.Exec(runCtx, nil, d.Binary, args...)
 	res := Result{Duration: time.Since(start)}
@@ -127,8 +133,6 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 	res.Truncated = t1 || t2
 
 	if runCtx.Err() != nil {
-		// Killing the CLI client does not stop the container.
-		d.remove(name)
 		if ctx.Err() != nil {
 			return res, ctx.Err()
 		}
@@ -139,8 +143,8 @@ func (d *Docker) Run(ctx context.Context, spec Spec) (Result, error) {
 	if err != nil {
 		return res, fmt.Errorf("%s run: %w", d.Binary, err)
 	}
-	if code == engineExitCode && d.isEngineError(res.Stderr) {
-		return res, fmt.Errorf("%s run %s: %s", d.Binary, spec.Image, strings.TrimSpace(res.Stderr))
+	if slices.Contains(engineExitCodes, code) && !d.started(ctx, name) {
+		return res, fmt.Errorf("%s run %s: container did not start (exit code %d): %s", d.Binary, spec.Image, code, strings.TrimSpace(res.Stderr))
 	}
 	res.ExitCode = code
 	return res, nil
@@ -213,17 +217,22 @@ func (d *Docker) own(ref string) {
 	}
 }
 
-func (d *Docker) isEngineError(stderr string) bool {
-	s := strings.TrimSpace(stderr)
-	return strings.HasPrefix(s, d.Binary+":") ||
-		strings.HasPrefix(s, "Error: ") ||
-		strings.Contains(s, "Error response from daemon")
+// started reports whether the process of the container name ever ran. It is
+// false when the engine did not create the container or cannot tell.
+func (d *Docker) started(ctx context.Context, name string) bool {
+	ctx, cancel := context.WithTimeout(ctx, inspectTimeout)
+	defer cancel()
+	stdout, _, code, err := d.Exec.Exec(ctx, nil, d.Binary, "container", "inspect", "--format", "{{.State.StartedAt}}", name)
+	// Docker and podman format the time differently, but both print the
+	// zero time, in year 1, for a container that never started.
+	return err == nil && code == 0 && !strings.HasPrefix(string(stdout), "0001-")
 }
 
+// remove force-removes the container name and its anonymous volumes.
 func (d *Docker) remove(name string) {
 	ctx, cancel := context.WithTimeout(context.Background(), removeTimeout)
 	defer cancel()
-	_, _, _, _ = d.Exec.Exec(ctx, nil, d.Binary, "rm", "-f", name)
+	_, _, _, _ = d.Exec.Exec(ctx, nil, d.Binary, "rm", "-f", "-v", name)
 }
 
 func truncate(b []byte) (string, bool) {
