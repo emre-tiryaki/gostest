@@ -188,6 +188,8 @@ func Fingerprint(dir string, maxFiles int) (string, error) {
 	}
 
 	h := sha256.New()
+	// shortcut: owners are not covered, so after a chown the macos target needs
+	// --no-cache to notice that it can open dir; add them if others need it too.
 	fmt.Fprintf(h, "D . %o\n", info.Mode().Perm())
 	count := 0
 	err = filepath.WalkDir(dir, func(p string, d fs.DirEntry, walkErr error) error {
