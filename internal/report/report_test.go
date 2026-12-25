@@ -493,3 +493,16 @@ func TestTextMarksWSLAsSimulated(t *testing.T) {
 		t.Errorf("wsl is not marked as simulated:\n%s", out.String())
 	}
 }
+
+func TestTextMarksMacOSAsSimulated(t *testing.T) {
+	rep := engine.Report{Command: "x", Outcomes: []engine.Outcome{
+		{Distro: distro.Distro{Name: "macos", MacOS: true}, Status: engine.Pass, Env: backend.Environment{Shell: "bash 3.2"}},
+	}}
+	var out strings.Builder
+	if err := Text(&out, rep, TextOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "/bin/sh = bash 3.2 (macOS, simulated)") {
+		t.Errorf("macos is not marked as simulated:\n%s", out.String())
+	}
+}
