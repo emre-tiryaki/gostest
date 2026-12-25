@@ -1,0 +1,48 @@
+name: macOS
+
+# Runs the check that the simulated macos target passes on real Macs, to
+# notice when the simulation is wrong or macOS changes. Like wsl.yml, it is
+# not meant to be a required check.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/macos.yml
+      - internal/backend/macos.go
+      - internal/backend/macos/**
+      - internal/backend/testdata/macos_check.sh
+  workflow_dispatch:
+  schedule:
+    - cron: "0 7 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Test the simulated macos target
+        env:
+          GOSTEST_TEST_MACOS: "1"
+        run: go test -v -run IntegrationMacOS ./internal/backend
+
+  real-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check what scripts observe on macOS
+        run: sh internal/backend/testdata/macos_check.sh
