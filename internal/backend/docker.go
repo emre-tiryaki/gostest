@@ -469,12 +469,12 @@ func derivedTag(dist distro.Distro, baseID, script string) string {
 // fails alike for a missing image and for an engine error, so a failure only
 // means missing when the engine also lists no such image.
 func (d *Docker) imageID(ctx context.Context, ref string) (string, bool, error) {
-	stdout, inspectErr, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "inspect", "--format", "{{.Id}}", ref)
-	if err != nil {
-		return "", false, fmt.Errorf("%s image inspect %s: %w", d.Binary, ref, err)
+	id, inspectErr := d.inspectImage(ctx, ref)
+	if inspectErr == nil {
+		return id, true, nil
 	}
-	if code == 0 {
-		return strings.TrimSpace(string(stdout)), true, nil
+	if ctx.Err() != nil {
+		return "", false, inspectErr
 	}
 	// shortcut: docker lists nothing for name@digest, so for those only an
 	// engine that does not answer is noticed; compare digests if it matters.
@@ -489,10 +489,23 @@ func (d *Docker) imageID(ctx context.Context, ref string) (string, bool, error) 
 	if code != 0 {
 		return "", false, fmt.Errorf("%s image ls %s: %s", d.Binary, listed, tail(string(stderr), 3))
 	}
-	if strings.TrimSpace(string(stdout)) != "" {
-		return "", false, fmt.Errorf("%s image inspect %s: %s", d.Binary, ref, tail(string(inspectErr), 3))
+	if strings.TrimSpace(string(stdout)) == "" {
+		return "", false, nil
 	}
-	return "", false, nil
+	// Another target may have pulled it since the first inspect.
+	id, err = d.inspectImage(ctx, ref)
+	return id, err == nil, err
+}
+
+func (d *Docker) inspectImage(ctx context.Context, ref string) (string, error) {
+	stdout, stderr, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "inspect", "--format", "{{.Id}}", ref)
+	if err != nil {
+		return "", fmt.Errorf("%s image inspect %s: %w", d.Binary, ref, err)
+	}
+	if code != 0 {
+		return "", fmt.Errorf("%s image inspect %s: %s", d.Binary, ref, tail(string(stderr), 3))
+	}
+	return strings.TrimSpace(string(stdout)), nil
 }
 
 // ensureImage returns the ID of the local image ref, pulling it when it is
