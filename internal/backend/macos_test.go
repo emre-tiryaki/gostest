@@ -3,6 +3,7 @@ package backend
 import (
 	"context"
 	_ "embed"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -133,6 +134,26 @@ func TestIntegrationMacOSRunsInTheWorkingDirectory(t *testing.T) {
 	}
 }
 
+// explain recognizes this line; without it, the run looks like a difference.
+func TestIntegrationMacOSReportsAnUnreadableWorkingDirectory(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("the container does not run as the owner of the directory")
+	}
+	d, env := prepareMacOS(t)
+	dir := filepath.Join(t.TempDir(), "my dir")
+	if err := os.Mkdir(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	res, err := d.Run(context.Background(), Spec{Image: env.Image, Dir: dir, Command: "echo ran", Timeout: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("gostest: cannot open %s as user %d; the command did not run\n", dir, os.Getuid())
+	if res.ExitCode != 1 || res.Stdout != "" || res.Stderr != want {
+		t.Errorf("result = %+v, want exit 1 and %q", res, want)
+	}
+}
+
 func TestIntegrationMacOSGrep(t *testing.T) {
 	d, env := prepareMacOS(t)
 	for command, want := range map[string]int{
@@ -145,6 +166,7 @@ func TestIntegrationMacOSGrep(t *testing.T) {
 		"echo a-P | grep -- -P":          0,
 		"echo aP | grep -A 1 P":          0,
 		"echo aP | grep x":               1,
+		"export bad=1; echo a | grep a":  0,
 	} {
 		res, err := d.Run(context.Background(), Spec{Image: env.Image, Command: command, Timeout: time.Minute})
 		if err != nil {
