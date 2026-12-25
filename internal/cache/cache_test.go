@@ -351,6 +351,14 @@ func TestFingerprintDirectoryMode(t *testing.T) {
 	if fingerprint(t, dir) == before {
 		t.Fatal("directory mode change should change the fingerprint")
 	}
+	// It decides whether the command can run at all in the macos target.
+	before = fingerprint(t, dir)
+	if err := os.Chmod(dir, 0o711); err != nil {
+		t.Fatal(err)
+	}
+	if fingerprint(t, dir) == before {
+		t.Fatal("a mode change of the working directory itself should change the fingerprint")
+	}
 }
 
 func TestFingerprintSymlinkTarget(t *testing.T) {
