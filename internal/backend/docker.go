@@ -255,7 +255,8 @@ func randomHex(n int) string {
 // empty, builds a derived image with the packages installed by the distribution's package manager. Derived images
 // are tagged by a hash of the base image ID and the install script, so they
 // are reused until either changes; rebuild forces a fresh build of the
-// packages. Finally the image is probed for its /bin/sh.
+// packages. Finally the image is probed for its /bin/sh, without which no
+// command can run.
 func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string, rebuild bool) (Environment, error) {
 	script, err := distro.InstallScript(dist.PackageManager, pkgs)
 	if err != nil {
@@ -290,7 +291,9 @@ func (d *Docker) Prepare(ctx context.Context, dist distro.Distro, pkgs []string,
 		}
 		env.Image, env.ImageID = tag, id
 	}
-	env.Shell = d.probe(ctx, env.Image)
+	if env.Shell, err = d.probe(ctx, env.Image); err != nil {
+		return Environment{}, fmt.Errorf("%s: %w", dist.Name, err)
+	}
 	return env, nil
 }
 
@@ -590,13 +593,17 @@ func (d *Docker) build(ctx context.Context, dist distro.Distro, from, tag, steps
 	return nil
 }
 
-// probe reports the image's /bin/sh, or "unknown" when it cannot be told.
-func (d *Docker) probe(ctx context.Context, image string) string {
+// probe reports the image's /bin/sh, or "unknown" when it runs but cannot
+// be identified. A shell that does not run is an error.
+func (d *Docker) probe(ctx context.Context, image string) (string, error) {
 	res, err := d.Run(ctx, Spec{Image: image, Command: ProbeCommand, Timeout: probeTimeout})
-	if err != nil || res.ExitCode != 0 {
-		return "unknown"
+	if err != nil {
+		return "", err
 	}
-	return ShellName(res.Stdout)
+	if res.ExitCode != 0 {
+		return "", fmt.Errorf("/bin/sh does not work in %s (exit code %d): %s", image, res.ExitCode, tail(res.Stderr, 3))
+	}
+	return ShellName(res.Stdout), nil
 }
 
 // tail returns the last n non-empty lines of s.
