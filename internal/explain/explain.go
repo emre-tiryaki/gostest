@@ -209,7 +209,7 @@ var bashisms = map[string]string{
 }
 
 // wrapperError starts the error of a program that cannot run the command it is given.
-const wrapperError = `(?:\S*/)?(?:chroot|chrt|env|flock|ionice|nice|nohup|nsenter|prlimit|runuser|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|xargs): (?:can't execute |cannot run |failed to (?:run command|execute) )?`
+const wrapperError = `(?:\S*/)?(?:chroot|chrt|env|flock|i386|ionice|linux32|linux64|nice|nohup|nsenter|prlimit|runuser|setarch|setpriv|setsid|stdbuf|taskset|time|timeout|unshare|x86_64|xargs): (?:can't execute |cannot run |failed to (?:run command|execute) )?`
 
 var (
 	// Printed by the Windows programs of the simulated wsl target.

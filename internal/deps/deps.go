@@ -144,6 +144,11 @@ var wrappers = map[string]wrapper{
 	"setpriv":   {longArgOpts: "reuid regid ruid rgid groups inh-caps ambient-caps bounding-set securebits pdeathsig selinux-label apparmor-profile landlock-access", noCmdOpts: "d dump"},
 	"nohup":     {},
 	"pkexec":    {longArgOpts: "user"},
+	"setarch":   {skipFirst: true, noCmdOpts: "list show"},
+	"linux32":   {},
+	"linux64":   {},
+	"i386":      {},
+	"x86_64":    {},
 	"setsid":    {},
 	"stdbuf":    {argOpts: "ioe", longArgOpts: "input output error"},
 	"sudo":      {argOpts: "ugCDhprRtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot", noCmdOpts: "e edit"},
@@ -886,6 +891,9 @@ func (p *parser) arg(i int) int {
 			// In a group, x is -x only after options that take no value.
 			if p.cur == "watch" && (w == "--exec" || strings.HasPrefix(strings.TrimLeft(w[1:], "bcCdefgprtw"), "x")) {
 				p.exec = true
+			}
+			if p.cur == "setarch" {
+				p.operands = 1 // the architecture is optional before options
 			}
 			if p.cur == "command" && strings.ContainsAny(w[1:], "vV") {
 				p.cur = "command -v"
