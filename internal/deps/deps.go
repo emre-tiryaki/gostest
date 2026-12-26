@@ -183,6 +183,23 @@ func (w wrapper) runsNoCommand(opt string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(group, n) })
 }
 
+// scriptCommand reports whether the script option word opt is -c or
+// --command, and returns its value when it is part of the word.
+func scriptCommand(opt string) (string, bool) {
+	if long, ok := strings.CutPrefix(opt, "--"); ok {
+		if v, ok := strings.CutPrefix(long, "command="); ok {
+			return v, true
+		}
+		return "", long == "command"
+	}
+	// The first option that takes a value uses the rest of the word.
+	i := strings.IndexAny(opt[1:], "IOBTtmEoc")
+	if i < 0 || opt[1+i] != 'c' {
+		return "", false
+	}
+	return opt[2+i:], true
+}
+
 // envSplitString reports whether the env option word opt is -S or
 // --split-string, and returns its value when it is part of the word.
 func envSplitString(opt string) (string, bool) {
@@ -985,6 +1002,18 @@ func (p *parser) arg(i int) int {
 			p.res.parse(p.toks[i+1].word)
 		}
 		p.args("")
+	case p.cur == "script" && opt:
+		// script -c COMMAND runs COMMAND with the shell, as sh -c.
+		if v, ok := scriptCommand(w); ok {
+			dynamic := t.dynamic
+			if v == "" && p.isWord(i+1) {
+				v, dynamic = p.toks[i+1].word, p.toks[i+1].dynamic
+			}
+			if !dynamic {
+				p.res.parse(v)
+			}
+			p.args("")
+		}
 	case p.cur == "." || p.cur == "source":
 		if !t.dynamic {
 			p.res.file(w, false)
