@@ -460,6 +460,28 @@ func TestCommandsFakerootEatmydataPkexec(t *testing.T) {
 	}
 }
 
+func TestCommandsScriptCommand(t *testing.T) {
+	tests := map[string][]string{
+		"script -c curl /dev/null":            {"script", "curl"},
+		"script -qec 'jq . f' /dev/null":      {"script", "jq"},
+		"script -qeccurl /dev/null":           {"script", "curl"},
+		"script --command='curl x' log":       {"script", "curl"},
+		"script --command 'gzip f; curl x' l": {"script", "gzip", "curl"},
+		"script -c \"$cmd\" log; tar xf a":    {"script", "tar"},
+		// The operand is the log file.
+		"script out.log": {"script"},
+		// Here c is the value of -O, and after -- it is the log file.
+		"script -Oc log":        {"script"},
+		"script -- -c 'jq .'":   {"script"},
+		"script -T t -c jq log": {"script", "jq"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsSuCommand(t *testing.T) {
 	tests := map[string][]string{
 		"su -c 'jq .' bob":                {"su", "jq"},
