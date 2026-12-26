@@ -908,7 +908,8 @@ func (p *parser) arg(i int) int {
 			} else if spec.takesValue(w) {
 				p.skipNext = true
 			}
-		case p.cur == "env" && (w == "-" || assignRe.MatchString(w)): // env - is env -i
+		case (p.cur == "env" && w == "-") || ((p.cur == "env" || p.cur == "sudo") && assignRe.MatchString(w)):
+			// env - is env -i; env and sudo read options after VAR=value.
 		case spec.skipFirst && p.operands == 0:
 			p.operands++
 		case t.dynamic:
