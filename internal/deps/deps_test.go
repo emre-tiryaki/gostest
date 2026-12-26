@@ -406,6 +406,18 @@ func TestCommandsUtilLinuxWrappers(t *testing.T) {
 		"chrt -m":              {"chrt"},
 		// For unshare, -p is the pid namespace.
 		"unshare -p -f curl": {"unshare", "curl"},
+		// setarch takes the architecture first, unless options come first.
+		"setarch x86_64 curl x":           {"setarch", "curl"},
+		"setarch x86_64 -R curl":          {"setarch", "curl"},
+		"setarch \"$(uname -m)\" -R curl": {"setarch", "uname", "curl"},
+		"setarch -R curl":                 {"setarch", "curl"},
+		"setarch --list":                  {"setarch"},
+		"setarch x86_64 --show":           {"setarch"},
+		"setarch --show=linux32 curl":     {"setarch"},
+		"linux32 curl":                    {"linux32", "curl"},
+		"linux64 -R curl":                 {"linux64", "curl"},
+		"i386 curl":                       {"i386", "curl"},
+		"x86_64 -3 curl":                  {"x86_64", "curl"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
