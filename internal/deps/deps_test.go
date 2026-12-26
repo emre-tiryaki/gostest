@@ -576,6 +576,22 @@ func TestCommandsSudoEdit(t *testing.T) {
 	}
 }
 
+func TestCommandsSudoAssignments(t *testing.T) {
+	// sudo keeps reading options after VAR=value.
+	tests := map[string][]string{
+		"sudo FOO=1 -u bob make": {"sudo", "make"},
+		"sudo FOO=1 make":        {"sudo", "make"},
+		"sudo FOO=1 BAR=2 make":  {"sudo", "make"},
+		"sudo -u bob FOO=1 make": {"sudo", "make"},
+		"sudo FOO=1 -e foo":      {"sudo"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestScanDoesNotFollowFileEditedBySudo(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "notes"), []byte("jq .\n"), 0o644); err != nil {
