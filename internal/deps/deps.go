@@ -1003,16 +1003,7 @@ func (p *parser) arg(i int) int {
 		p.args("")
 	case p.cur == "script" && opt:
 		// script -c COMMAND runs COMMAND with the shell, as sh -c.
-		if v, ok := optionValue(w, "IOBTtmEoc", 'c', "command"); ok {
-			dynamic := t.dynamic
-			if v == "" && !t.dynamic && p.isWord(i+1) {
-				v, dynamic = p.toks[i+1].word, p.toks[i+1].dynamic
-			}
-			if !dynamic {
-				p.res.parse(v)
-			}
-			p.args("")
-		}
+		p.shellCommand(i, "IOBTtmEoc", "command")
 	case p.cur == "." || p.cur == "source":
 		if !t.dynamic {
 			p.res.file(w, false)
@@ -1038,23 +1029,38 @@ func (p *parser) arg(i int) int {
 	return i + 1
 }
 
+// shellCommand reports whether the option word toks[i] is -c or one of the
+// long names, and parses its value, which a shell runs. argOpts is as in
+// optionValue.
+func (p *parser) shellCommand(i int, argOpts string, long ...string) bool {
+	t := p.toks[i]
+	v, ok := optionValue(t.word, argOpts, 'c', long...)
+	if !ok {
+		return false
+	}
+	// --command= has an empty value; -c and --command use the next word.
+	if v == "" && !t.dynamic && !strings.HasSuffix(t.word, "=") && p.isWord(i+1) {
+		t = p.toks[i+1]
+		v = t.word
+	}
+	if !t.dynamic {
+		p.res.parse(v)
+	}
+	p.args("")
+	return true
+}
+
 // su reads toks[i], an argument of su or of runuser without -u, which work
 // the same: the first operand is the user, whose shell runs the -c command
 // or gets the other operands.
+// shortcut: runuser also accepts -u after the command, which is then taken
+// for the user; look ahead for -u if scripts use that order.
 func (p *parser) su(i int, opt bool) int {
 	t := p.toks[i]
 	w := t.word
 	if opt {
 		spec := wrappers["runuser"] // su has the same options, except -u
-		if v, ok := optionValue(w, spec.argOpts, 'c', "command", "session-command"); ok {
-			dynamic := t.dynamic
-			if !dynamic && spec.takesValue(w) && p.isWord(i+1) {
-				v, dynamic = p.toks[i+1].word, p.toks[i+1].dynamic
-			}
-			if !dynamic {
-				p.res.parse(v)
-			}
-			p.args("")
+		if p.shellCommand(i, spec.argOpts, "command", "session-command") {
 			return i + 1
 		}
 		if _, ok := optionValue(w, spec.argOpts, 'u', "user"); ok && p.cur == "runuser" {
