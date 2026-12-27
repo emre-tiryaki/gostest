@@ -167,6 +167,23 @@ func TestScanScriptGivenToShell(t *testing.T) {
 	}
 }
 
+func TestScanScriptGivenToUserShell(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "run.sh", "jq . f\n", 0o644)
+	tests := map[string][]string{
+		"runuser bob ./run.sh curl":   {"runuser", "jq"},
+		"runuser bob -- ./run.sh":     {"runuser", "jq"},
+		"su - bob ./run.sh":           {"su", "jq"},
+		"runuser bob x ./run.sh":      {"runuser"},
+		"runuser -s /bin/sh ./run.sh": {"runuser"},
+	}
+	for command, want := range tests {
+		if got := Scan(command, dir); !slices.Equal(got, want) {
+			t.Errorf("Scan(%q) = %q, want %q", command, got, want)
+		}
+	}
+}
+
 func TestScanSourcedFile(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "lib/common.sh", "log() { logger \"$@\"; }\n", 0o644)
@@ -511,6 +528,10 @@ func TestCommandsSuCommand(t *testing.T) {
 		"su bob --session-command 'jq .'": {"su", "jq"},
 		"su -c \"$cmd\" bob; tar xf a":    {"su", "tar"},
 		"su bob":                          {"su"},
+		"su -lc 'jq .' bob":               {"su", "jq"},
+		"su -c'jq .' bob":                 {"su", "jq"},
+		"su --command='jq .' bob":         {"su", "jq"},
+		"su -s /bin/sh bob x -c 'jq .'":   {"su", "jq"},
 		// After --, -c is a user name.
 		"su -- -c 'jq .'": {"su"},
 	}
@@ -539,6 +560,23 @@ func TestCommandsRunuserUser(t *testing.T) {
 		"runuser -ubob jq .":                   {"runuser", "jq"},
 		"runuser --supp-group=x bob -c 'jq .'": {"runuser", "jq"},
 		"runuser -g staff -u bob -- jq .":      {"runuser", "jq"},
+		// The command may be part of the option word.
+		"runuser -lc 'jq .' bob":               {"runuser", "jq"},
+		"runuser -fc 'jq .' bob":               {"runuser", "jq"},
+		"runuser -c'jq .' bob":                 {"runuser", "jq"},
+		"runuser --command='jq .' bob":         {"runuser", "jq"},
+		"runuser --session-command='jq .' bob": {"runuser", "jq"},
+		"runuser -c\"$cmd\" bob; tar xf a":     {"runuser", "tar"},
+		"runuser --command=\"$cmd\" bob":       {"runuser"},
+		// -w takes a value, which is not a group of options.
+		"runuser -w PATH bob -c 'jq .'":                      {"runuser", "jq"},
+		"runuser -wu,x bob -c 'jq .'":                        {"runuser", "jq"},
+		"runuser --whitelist-environment PATH bob -c 'jq .'": {"runuser", "jq"},
+		"runuser -u bob -w PATH jq .":                        {"runuser", "jq"},
+		// The words after the user are arguments of the shell.
+		"runuser bob x -c 'jq .'":    {"runuser", "jq"},
+		"runuser - bob curl":         {"runuser"},
+		"runuser bob -- curl; tar x": {"runuser", "tar"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
