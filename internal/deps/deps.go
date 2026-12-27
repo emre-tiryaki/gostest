@@ -1066,6 +1066,10 @@ func (p *parser) su(i int, opt bool) int {
 	if w == "-" { // su - is su -l
 		return i + 1
 	}
+	if p.operands == 1 && p.endOpts {
+		p.args("sh") // after --, the user's shell also gets the options
+		return i
+	}
 	p.operands++
 	if p.operands == 2 && !t.dynamic {
 		// The shell reads the word after the user as a script.
