@@ -521,6 +521,32 @@ func TestCommandsSuCommand(t *testing.T) {
 	}
 }
 
+func TestCommandsRunuserUser(t *testing.T) {
+	// Without -u, runuser works as su: the first operand is the user.
+	tests := map[string][]string{
+		"runuser -l bob -c 'jq .'":             {"runuser", "jq"},
+		"runuser bob -c 'gzip f; curl x'":      {"runuser", "gzip", "curl"},
+		"runuser - bob -c 'jq .'":              {"runuser", "jq"},
+		"runuser --session-command 'jq .' bob": {"runuser", "jq"},
+		"runuser -c \"$cmd\" bob; tar xf a":    {"runuser", "tar"},
+		"runuser -l bob":                       {"runuser"},
+		"runuser -s /bin/sh bob -c 'jq .'":     {"runuser", "jq"},
+		"runuser -u bob jq .":                  {"runuser", "jq"},
+		"runuser -u bob -- jq .":               {"runuser", "jq"},
+		"runuser --user=bob jq .":              {"runuser", "jq"},
+		"runuser --user bob jq .":              {"runuser", "jq"},
+		"runuser -pu bob jq .":                 {"runuser", "jq"},
+		"runuser -ubob jq .":                   {"runuser", "jq"},
+		"runuser --supp-group=x bob -c 'jq .'": {"runuser", "jq"},
+		"runuser -g staff -u bob -- jq .":      {"runuser", "jq"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsFlockCommand(t *testing.T) {
 	tests := map[string][]string{
 		"flock /tmp/l make": {"flock", "make"},
