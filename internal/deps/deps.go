@@ -893,7 +893,7 @@ func (p *parser) arg(i int) int {
 				// The value is the command line env runs; an empty one
 				// leaves the next operand as the command.
 				dynamic := t.dynamic
-				if v == "" && p.isWord(i+1) {
+				if v == "" && !t.dynamic && p.isWord(i+1) {
 					i++
 					v, dynamic = p.toks[i].word, p.toks[i].dynamic
 				}
@@ -989,7 +989,7 @@ func (p *parser) arg(i int) int {
 		// script -c COMMAND runs COMMAND with the shell, as sh -c.
 		if v, ok := optionValue(w, "IOBTtmEoc", 'c', "command"); ok {
 			dynamic := t.dynamic
-			if v == "" && p.isWord(i+1) {
+			if v == "" && !t.dynamic && p.isWord(i+1) {
 				v, dynamic = p.toks[i+1].word, p.toks[i+1].dynamic
 			}
 			if !dynamic {
