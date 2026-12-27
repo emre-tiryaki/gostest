@@ -140,7 +140,7 @@ var wrappers = map[string]wrapper{
 	"ionice":    {argOpts: "cn", longArgOpts: "class classdata", noCmdOpts: "p P u pid pgid uid"},
 	"nice":      {argOpts: "n", longArgOpts: "adjustment"},
 	"prlimit":   {argOpts: "po", longArgOpts: "pid output", noCmdOpts: "p pid"},
-	"runuser":   {argOpts: "ugGcs", longArgOpts: "user group supp-group shell command session-command"},
+	"runuser":   {argOpts: "ugGcs", longArgOpts: "user group supp-group shell command session-command", skipFirst: true},
 	"setpriv":   {longArgOpts: "reuid regid ruid rgid groups inh-caps ambient-caps bounding-set securebits pdeathsig selinux-label apparmor-profile landlock-access", noCmdOpts: "d dump"},
 	"nohup":     {},
 	"pkexec":    {longArgOpts: "user"},
@@ -908,7 +908,18 @@ func (p *parser) arg(i int) int {
 				p.res.parse(p.toks[i+1].word)
 			}
 			p.args("")
+		case p.cur == "runuser" && opt && (w == "-c" || w == "--command" || w == "--session-command"):
+			// Without -u, runuser works as su: -c COMMAND runs COMMAND with sh -c.
+			if p.isWord(i+1) && !p.toks[i+1].dynamic {
+				p.res.parse(p.toks[i+1].word)
+			}
+			p.args("")
+		case p.cur == "runuser" && !p.endOpts && w == "-": // runuser - is runuser -l
 		case opt:
+			if j := strings.IndexAny(w[1:], spec.argOpts); p.cur == "runuser" && (strings.HasPrefix(w, "--user") || (w[1] != '-' && j >= 0 && w[1+j] == 'u')) {
+				// With -u, the first operand is the command, not the user.
+				p.operands++
+			}
 			// In a group, x is -x only after options that take no value.
 			if p.cur == "watch" && (w == "--exec" || strings.HasPrefix(strings.TrimLeft(w[1:], "bcCdefgprtw"), "x")) {
 				p.exec = true
