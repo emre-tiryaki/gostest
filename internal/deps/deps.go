@@ -183,34 +183,17 @@ func (w wrapper) runsNoCommand(opt string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(group, n) })
 }
 
-// scriptCommand reports whether the script option word opt is -c or
-// --command, and returns its value when it is part of the word.
-func scriptCommand(opt string) (string, bool) {
-	if long, ok := strings.CutPrefix(opt, "--"); ok {
-		if v, ok := strings.CutPrefix(long, "command="); ok {
-			return v, true
-		}
-		return "", long == "command"
+// optionValue reports whether the option word opt is -short or --long, and
+// returns its value when it is part of the word. argOpts are the
+// single-letter options that take a value, short included.
+func optionValue(opt, argOpts string, short byte, long string) (string, bool) {
+	if name, ok := strings.CutPrefix(opt, "--"); ok {
+		name, v, _ := strings.Cut(name, "=")
+		return v, name == long
 	}
 	// The first option that takes a value uses the rest of the word.
-	i := strings.IndexAny(opt[1:], "IOBTtmEoc")
-	if i < 0 || opt[1+i] != 'c' {
-		return "", false
-	}
-	return opt[2+i:], true
-}
-
-// envSplitString reports whether the env option word opt is -S or
-// --split-string, and returns its value when it is part of the word.
-func envSplitString(opt string) (string, bool) {
-	if long, ok := strings.CutPrefix(opt, "--"); ok {
-		if v, ok := strings.CutPrefix(long, "split-string="); ok {
-			return v, true
-		}
-		return "", long == "split-string"
-	}
-	i := strings.IndexAny(opt[1:], wrappers["env"].argOpts)
-	if i < 0 || opt[1+i] != 'S' {
+	i := strings.IndexAny(opt[1:], argOpts)
+	if i < 0 || opt[1+i] != short {
 		return "", false
 	}
 	return opt[2+i:], true
@@ -906,7 +889,7 @@ func (p *parser) arg(i int) int {
 			}
 			if p.cur == "command" && strings.ContainsAny(w[1:], "vV") {
 				p.cur = "command -v"
-			} else if v, ok := envSplitString(w); ok && p.cur == "env" {
+			} else if v, ok := optionValue(w, spec.argOpts, 'S', "split-string"); ok && p.cur == "env" {
 				// The value is the command line env runs; an empty one
 				// leaves the next operand as the command.
 				dynamic := t.dynamic
@@ -1004,7 +987,7 @@ func (p *parser) arg(i int) int {
 		p.args("")
 	case p.cur == "script" && opt:
 		// script -c COMMAND runs COMMAND with the shell, as sh -c.
-		if v, ok := scriptCommand(w); ok {
+		if v, ok := optionValue(w, "IOBTtmEoc", 'c', "command"); ok {
 			dynamic := t.dynamic
 			if v == "" && p.isWord(i+1) {
 				v, dynamic = p.toks[i+1].word, p.toks[i+1].dynamic
