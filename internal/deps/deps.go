@@ -856,6 +856,22 @@ func (p *parser) command(i int) int {
 	return i + 1
 }
 
+// joined parses the words from toks[i] on as one shell command line and
+// returns the index after them.
+// shortcut: stops at the first dynamic word, whose value is unknown.
+func (p *parser) joined(i int) int {
+	var words []string
+	for ; p.isWord(i) && !p.toks[i].dynamic; i++ {
+		if p.inFind > 0 && (p.toks[i].word == ";" || p.toks[i].word == "+") {
+			break // the end of find -exec
+		}
+		words = append(words, p.toks[i].word)
+	}
+	p.res.parse(strings.Join(words, " "))
+	p.args("")
+	return i
+}
+
 func (p *parser) arg(i int) int {
 	t := p.toks[i]
 	w := t.word
@@ -869,6 +885,11 @@ func (p *parser) arg(i int) int {
 		return i + 1
 	}
 	if w == "--" && !p.endOpts {
+		if p.cur == "script" {
+			// script FILE -- COMMAND ARG... joins the words after --
+			// and runs them with the shell.
+			return p.joined(i + 1)
+		}
 		p.endOpts = true
 		return i + 1
 	}
@@ -915,18 +936,7 @@ func (p *parser) arg(i int) int {
 			p.args("")
 		case p.cur == "watch" && !p.exec:
 			// watch joins its operands and runs them with sh -c.
-			// shortcut: stops at the first dynamic word, whose value is unknown.
-			var words []string
-			j := i
-			for ; p.isWord(j) && !p.toks[j].dynamic; j++ {
-				if p.inFind > 0 && (p.toks[j].word == ";" || p.toks[j].word == "+") {
-					break // the end of find -exec
-				}
-				words = append(words, p.toks[j].word)
-			}
-			p.res.parse(strings.Join(words, " "))
-			p.args("")
-			return j
+			return p.joined(i)
 		default:
 			// The operand is the command to run. time is a keyword: the
 			// shell itself runs what follows.
