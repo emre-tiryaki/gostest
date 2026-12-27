@@ -502,6 +502,8 @@ func TestCommandsScriptCommand(t *testing.T) {
 		// A value only known at run time is not the next word.
 		"script -c\"$cmd\" jq":         {"script"},
 		"script --command=\"$cmd\" jq": {"script"},
+		// Neither is an empty value.
+		"script --command= jq": {"script"},
 		// The operand is the log file.
 		"script out.log": {"script"},
 		// After -- comes the command, run with the shell.
@@ -532,6 +534,7 @@ func TestCommandsSuCommand(t *testing.T) {
 		"su -lc 'jq .' bob":               {"su", "jq"},
 		"su -c'jq .' bob":                 {"su", "jq"},
 		"su --command='jq .' bob":         {"su", "jq"},
+		"su --command= jq":                {"su"},
 		"su -s /bin/sh bob x -c 'jq .'":   {"su", "jq"},
 		// After --, -c is a user name.
 		"su -- -c 'jq .'": {"su"},
