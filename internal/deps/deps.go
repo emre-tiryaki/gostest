@@ -140,7 +140,7 @@ var wrappers = map[string]wrapper{
 	"ionice":    {argOpts: "cn", longArgOpts: "class classdata", noCmdOpts: "p P u pid pgid uid"},
 	"nice":      {argOpts: "n", longArgOpts: "adjustment"},
 	"prlimit":   {argOpts: "po", longArgOpts: "pid output", noCmdOpts: "p pid"},
-	"runuser":   {argOpts: "ugGcs", longArgOpts: "user group supp-group shell command session-command", skipFirst: true},
+	"runuser":   {argOpts: "ugGcsw", longArgOpts: "user group supp-group shell command session-command whitelist-environment"},
 	"setpriv":   {longArgOpts: "reuid regid ruid rgid groups inh-caps ambient-caps bounding-set securebits pdeathsig selinux-label apparmor-profile landlock-access", noCmdOpts: "d dump"},
 	"nohup":     {},
 	"pkexec":    {longArgOpts: "user"},
@@ -188,13 +188,13 @@ func (w wrapper) runsNoCommand(opt string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return len(n) == 1 && strings.Contains(group, n) })
 }
 
-// optionValue reports whether the option word opt is -short or --long, and
-// returns its value when it is part of the word. argOpts are the
+// optionValue reports whether the option word opt is -short or one of the long
+// names, and returns its value when it is part of the word. argOpts are the
 // single-letter options that take a value, short included.
-func optionValue(opt, argOpts string, short byte, long string) (string, bool) {
+func optionValue(opt, argOpts string, short byte, long ...string) (string, bool) {
 	if name, ok := strings.CutPrefix(opt, "--"); ok {
 		name, v, _ := strings.Cut(name, "=")
-		return v, name == long
+		return v, slices.Contains(long, name)
 	}
 	// The first option that takes a value uses the rest of the word.
 	i := strings.IndexAny(opt[1:], argOpts)
@@ -679,7 +679,7 @@ type parser struct {
 	shellC   bool   // sh -c seen: the next word is a script
 	inFind   int    // nested find -exec commands
 	external bool   // the next command is run by a wrapper, not by the shell
-	exec     bool   // watch -x seen: the operands are not shell code
+	exec     bool   // watch -x or runuser -u seen: the operands are the command itself
 }
 
 func (p *parser) run() {
@@ -900,6 +900,9 @@ func (p *parser) arg(i int) int {
 	}
 	opt := !p.endOpts && len(w) > 1 && w[0] == '-'
 
+	if p.cur == "su" || (p.cur == "runuser" && !p.exec) {
+		return p.su(i, opt)
+	}
 	if spec, ok := wrappers[p.cur]; ok {
 		switch {
 		case p.cur == "flock" && p.operands == 1 && (w == "-c" || w == "--command"):
@@ -908,18 +911,7 @@ func (p *parser) arg(i int) int {
 				p.res.parse(p.toks[i+1].word)
 			}
 			p.args("")
-		case p.cur == "runuser" && opt && (w == "-c" || w == "--command" || w == "--session-command"):
-			// Without -u, runuser works as su: -c COMMAND runs COMMAND with sh -c.
-			if p.isWord(i+1) && !p.toks[i+1].dynamic {
-				p.res.parse(p.toks[i+1].word)
-			}
-			p.args("")
-		case p.cur == "runuser" && !p.endOpts && w == "-": // runuser - is runuser -l
 		case opt:
-			if j := strings.IndexAny(w[1:], spec.argOpts); p.cur == "runuser" && (strings.HasPrefix(w, "--user") || (w[1] != '-' && j >= 0 && w[1+j] == 'u')) {
-				// With -u, the first operand is the command, not the user.
-				p.operands++
-			}
 			// In a group, x is -x only after options that take no value.
 			if p.cur == "watch" && (w == "--exec" || strings.HasPrefix(strings.TrimLeft(w[1:], "bcCdefgprtw"), "x")) {
 				p.exec = true
@@ -1009,12 +1001,6 @@ func (p *parser) arg(i int) int {
 			p.res.parse(w)
 		}
 		p.args("")
-	case p.cur == "su" && !p.endOpts && (w == "-c" || w == "--command" || w == "--session-command"):
-		// su -c COMMAND runs COMMAND with the user's shell, as sh -c.
-		if p.isWord(i+1) && !p.toks[i+1].dynamic {
-			p.res.parse(p.toks[i+1].word)
-		}
-		p.args("")
 	case p.cur == "script" && opt:
 		// script -c COMMAND runs COMMAND with the shell, as sh -c.
 		if v, ok := optionValue(w, "IOBTtmEoc", 'c', "command"); ok {
@@ -1048,6 +1034,43 @@ func (p *parser) arg(i int) int {
 				p.res.parse(value)
 			}
 		}
+	}
+	return i + 1
+}
+
+// su reads toks[i], an argument of su or of runuser without -u, which work
+// the same: the first operand is the user, whose shell runs the -c command
+// or gets the other operands.
+func (p *parser) su(i int, opt bool) int {
+	t := p.toks[i]
+	w := t.word
+	if opt {
+		spec := wrappers["runuser"] // su has the same options, except -u
+		if v, ok := optionValue(w, spec.argOpts, 'c', "command", "session-command"); ok {
+			dynamic := t.dynamic
+			if !dynamic && spec.takesValue(w) && p.isWord(i+1) {
+				v, dynamic = p.toks[i+1].word, p.toks[i+1].dynamic
+			}
+			if !dynamic {
+				p.res.parse(v)
+			}
+			p.args("")
+			return i + 1
+		}
+		if _, ok := optionValue(w, spec.argOpts, 'u', "user"); ok && p.cur == "runuser" {
+			p.exec = true // the first operand is the command
+		}
+		p.skipNext = spec.takesValue(w)
+		return i + 1
+	}
+	if w == "-" { // su - is su -l
+		return i + 1
+	}
+	p.operands++
+	if p.operands == 2 && !t.dynamic {
+		// The shell reads the word after the user as a script.
+		// shortcut: also followed when a later -c makes it an argument.
+		p.res.file(w, false)
 	}
 	return i + 1
 }
