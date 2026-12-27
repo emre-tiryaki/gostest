@@ -297,6 +297,7 @@ func TestWrapperOptionsWithSeparateValues(t *testing.T) {
 		{"env --split-string='xz -d' f", []string{"env", "xz"}},
 		// An empty -S value leaves the next operand as the command.
 		{"env -S '' xz f", []string{"env", "xz"}},
+		{"env -S\"$x\" xz f", []string{"env"}},
 		// A lone - is -i.
 		{"env - xz f", []string{"env", "xz"}},
 		{"env - PATH=/bin xz f", []string{"env", "xz"}},
@@ -468,6 +469,9 @@ func TestCommandsScriptCommand(t *testing.T) {
 		"script --command='curl x' log":       {"script", "curl"},
 		"script --command 'gzip f; curl x' l": {"script", "gzip", "curl"},
 		"script -c \"$cmd\" log; tar xf a":    {"script", "tar"},
+		// A value only known at run time is not the next word.
+		"script -c\"$cmd\" jq":         {"script"},
+		"script --command=\"$cmd\" jq": {"script"},
 		// The operand is the log file.
 		"script out.log": {"script"},
 		// Here c is the value of -O, and after -- it is the log file.
