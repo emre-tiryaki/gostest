@@ -173,6 +173,7 @@ func TestScanScriptGivenToUserShell(t *testing.T) {
 	tests := map[string][]string{
 		"runuser bob ./run.sh curl":   {"runuser", "jq"},
 		"runuser bob -- ./run.sh":     {"runuser", "jq"},
+		"runuser bob -- -e ./run.sh":  {"runuser", "jq"},
 		"su - bob ./run.sh":           {"su", "jq"},
 		"runuser bob x ./run.sh":      {"runuser"},
 		"runuser -s /bin/sh ./run.sh": {"runuser"},
@@ -534,6 +535,9 @@ func TestCommandsSuCommand(t *testing.T) {
 		"su -s /bin/sh bob x -c 'jq .'":   {"su", "jq"},
 		// After --, -c is a user name.
 		"su -- -c 'jq .'": {"su"},
+		// After -- and the user, -c is an option of the shell.
+		"su - bob -- -c 'jq .'": {"su", "jq"},
+		"su -- bob -c 'jq .'":   {"su", "jq"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
@@ -577,6 +581,12 @@ func TestCommandsRunuserUser(t *testing.T) {
 		"runuser bob x -c 'jq .'":    {"runuser", "jq"},
 		"runuser - bob curl":         {"runuser"},
 		"runuser bob -- curl; tar x": {"runuser", "tar"},
+		// After --, they may be options of the shell.
+		"runuser bob -- -c 'jq .'; tar x":           {"runuser", "jq", "tar"},
+		"runuser bob -- -o pipefail -c 'jq .' curl": {"runuser", "jq"},
+		"runuser bob -- -c \"$cmd\" curl; tar x":    {"runuser", "tar"},
+		"runuser bob -- -c \"$(jq .)\"; tar x":      {"runuser", "jq", "tar"},
+		"runuser bob -- x -c 'jq .'":                {"runuser"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
