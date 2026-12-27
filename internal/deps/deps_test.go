@@ -474,7 +474,12 @@ func TestCommandsScriptCommand(t *testing.T) {
 		"script --command=\"$cmd\" jq": {"script"},
 		// The operand is the log file.
 		"script out.log": {"script"},
-		// Here c is the value of -O, and after -- it is the log file.
+		// After -- comes the command, run with the shell.
+		"script log -- jq .; tar xf a": {"script", "jq", "tar"},
+		"script -q -- 'jq . | xz'":     {"script", "jq", "xz"},
+		"script -- jq \"$f\" xz":       {"script", "jq"},
+		"script -- \"$cmd\" jq":        {"script"},
+		// Here c is the value of -O, and after -- it is the command.
 		"script -Oc log":        {"script"},
 		"script -- -c 'jq .'":   {"script"},
 		"script -T t -c jq log": {"script", "jq"},
