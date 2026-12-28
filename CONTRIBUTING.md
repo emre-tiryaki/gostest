@@ -22,7 +22,7 @@ This guide takes you from an idea to a merged pull request:
 - **Improve the documentation.** Fixes to unclear sentences, outdated examples and typos are welcome, however small.
 - **Ask a question.** If the README does not answer it, open an issue. The README probably needs the answer too.
 
-Send small fixes straight away as a pull request. For a new flag, a new built-in distribution or a change in behaviour, open an issue first so that we can agree on the design before you spend time on it. When you start on an existing issue, leave a comment so that nobody does the same work twice.
+The project is young and we keep things relaxed: if you have an idea, build it and send a pull request. You do not need to ask first, but an issue is a good place to talk if you want an opinion before you start. When you start on an existing issue, leave a comment so that nobody does the same work twice.
 
 ## Reporting a bug
 
@@ -158,7 +158,7 @@ Commands such as `timeout` and `nice` run another command. The scan in [`interna
 
 ### Add a distribution
 
-A distribution that only you need does not have to be built in: define it under [`custom_distros`][configuration] in `.gostest.json`. For a built-in one, open an issue first, then:
+A distribution that only you need does not have to be built in: define it under [`custom_distros`][configuration] in `.gostest.json`. For a built-in one:
 
 1. Add it to `builtin` in [`internal/distro/distro.go`](internal/distro/distro.go), using an official image that is still maintained. Leave `defaultNames` alone, since every default makes each run slower for everyone.
 2. If it has a new package manager, add that to the constants, `Valid`, `InstallScript`, `ProvideScript` and the error message in `validate`.
@@ -179,7 +179,7 @@ A distribution that only you need does not have to be built in: define it under 
 
 ## Code guidelines
 
-- **Use the standard library only.** CI fails when `go.mod` changes unexpectedly, and pull requests that add a dependency are not accepted without a discussion first.
+- **Prefer the standard library.** gostest has no dependencies so far. If one really helps, add it, say why in the pull request and run `go mod tidy`, which CI checks.
 - **Write in English**: code, comments, documentation and commit messages.
 - **Format with `gofmt`** and follow the style of the surrounding code. [Effective Go][effective-go] answers most other questions.
 - **Let comments explain why**, not what. When a rule exists because of a tool's odd behaviour, quote the message or name the version.
