@@ -21,7 +21,8 @@
   <a href="#flags">Flags</a> ·
   <a href="#configuration">Configuration</a> ·
   <a href="#what-gets-explained">What gets explained</a> ·
-  <a href="#development">Development</a>
+  <a href="#development">Development</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
 > [!NOTE]
@@ -508,6 +509,9 @@ GOSTEST_TEST_MACOS=1 go test -run IntegrationMacOS ./internal/backend  # simulat
 make e2e           # end-to-end check of host tool mounting with temporary scripts
 make lint          # gofmt + go vet
 ```
+
+Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains how to
+report a problem, set up the project and send a pull request.
 
 ## Status
 
