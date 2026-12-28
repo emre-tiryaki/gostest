@@ -991,6 +991,14 @@ func (p *parser) arg(i int) int {
 			}
 			p.args("")
 		}
+	case p.cur == "busybox":
+		// busybox APPLET ARG... is APPLET ARG...; the applet itself is
+		// part of busybox. Its options (--list, --install) run nothing.
+		if opt || t.dynamic {
+			p.args("")
+		} else {
+			p.args(w)
+		}
 	case p.cur == "trap" && opt:
 		// trap -p and trap -l only list.
 		p.args("")
