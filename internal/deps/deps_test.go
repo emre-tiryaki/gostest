@@ -523,6 +523,37 @@ func TestCommandsScriptCommand(t *testing.T) {
 	}
 }
 
+func TestCommandsBusybox(t *testing.T) {
+	tests := map[string][]string{
+		// The applet is part of busybox; what it runs is parsed as if
+		// the applet were run directly.
+		"busybox sh -c 'jq . f'":         {"busybox", "jq"},
+		"busybox timeout 5 curl x":       {"busybox", "curl"},
+		"busybox xargs -n1 gzip":         {"busybox", "gzip"},
+		"busybox env -i A=1 jq .":        {"busybox", "jq"},
+		"busybox find . -exec xz {} \\;": {"busybox", "xz"},
+		"/bin/busybox nice -n 5 jq .":    {"jq"},
+		"busybox ls -l; jq .":            {"busybox", "jq"},
+		// Options and an applet only known at run time run nothing known.
+		"busybox --list":         {"busybox"},
+		"busybox --install -s":   {"busybox"},
+		"busybox \"$applet\" jq": {"busybox"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
+func TestScanScriptGivenToBusyboxShell(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "run.sh", "jq . f\n", 0o644)
+	if got, want := Scan("busybox sh ./run.sh", dir), []string{"busybox", "jq"}; !slices.Equal(got, want) {
+		t.Errorf("Scan = %q, want %q", got, want)
+	}
+}
+
 func TestCommandsSuCommand(t *testing.T) {
 	tests := map[string][]string{
 		"su -c 'jq .' bob":                {"su", "jq"},
