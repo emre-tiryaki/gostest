@@ -999,6 +999,19 @@ func (p *parser) arg(i int) int {
 		} else {
 			p.args(w)
 		}
+	case p.cur == "sg":
+		// sg [-] GROUP [[-c] COMMAND] runs COMMAND with sh -c; later
+		// words are the arguments of that shell.
+		switch {
+		case p.operands == 0 && w == "-":
+		case p.operands == 0 || (p.operands == 1 && w == "-c"):
+			p.operands++
+		default:
+			if !t.dynamic {
+				p.res.parse(w)
+			}
+			p.args("")
+		}
 	case p.cur == "trap" && opt:
 		// trap -p and trap -l only list.
 		p.args("")
