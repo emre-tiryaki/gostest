@@ -491,6 +491,25 @@ func TestCommandsFakerootEatmydataPkexec(t *testing.T) {
 	}
 }
 
+func TestCommandsSg(t *testing.T) {
+	tests := map[string][]string{
+		"sg docker -c 'docker ps'":        {"sg", "docker"},
+		"sg docker -c \"jq . f; curl x\"": {"sg", "jq", "curl"},
+		"sg docker jq . f":                {"sg", "jq"},
+		"sg - docker -c 'curl x'":         {"sg", "curl"},
+		"sg docker":                       {"sg"},
+		"sg docker -c \"$cmd\"; tar xf a": {"sg", "tar"},
+		// Only the word after the group is the command; the others are
+		// the arguments of the shell that runs it.
+		"sg wheel make install curl": {"sg", "make"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsScriptCommand(t *testing.T) {
 	tests := map[string][]string{
 		"script -c curl /dev/null":            {"script", "curl"},
