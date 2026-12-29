@@ -491,6 +491,23 @@ func TestCommandsFakerootEatmydataPkexec(t *testing.T) {
 	}
 }
 
+func TestCommandsSSHAgent(t *testing.T) {
+	tests := map[string][]string{
+		"ssh-agent bash -c 'ssh-add k; git pull'": {"ssh-agent", "bash", "ssh-add", "git"},
+		"ssh-agent -t 60 make deploy":             {"ssh-agent", "make"},
+		"ssh-agent -a /tmp/s -E md5 rsync a b":    {"ssh-agent", "rsync"},
+		"ssh-agent -t60 -P '/usr/lib/*' jq .":     {"ssh-agent", "jq"},
+		"ssh-agent -k":                            {"ssh-agent"},
+		"ssh-agent -s -k foo":                     {"ssh-agent"},
+		"eval \"$(ssh-agent -s)\"; ssh-add k":     {"ssh-agent", "ssh-add"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsScriptCommand(t *testing.T) {
 	tests := map[string][]string{
 		"script -c curl /dev/null":            {"script", "curl"},
