@@ -150,6 +150,7 @@ var wrappers = map[string]wrapper{
 	"i386":      {},
 	"x86_64":    {},
 	"setsid":    {},
+	"ssh-agent": {argOpts: "aEOPt", noCmdOpts: "k"},
 	"stdbuf":    {argOpts: "ioe", longArgOpts: "input output error"},
 	"sudo":      {argOpts: "ugCDhprRtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot", noCmdOpts: "e edit"},
 	"taskset":   {skipFirst: true, noCmdOpts: "p pid"},
