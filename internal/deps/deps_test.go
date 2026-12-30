@@ -499,9 +499,19 @@ func TestCommandsSg(t *testing.T) {
 		"sg - docker -c 'curl x'":         {"sg", "curl"},
 		"sg docker":                       {"sg"},
 		"sg docker -c \"$cmd\"; tar xf a": {"sg", "tar"},
-		// Only the word after the group is the command; the others are
-		// the arguments of the shell that runs it.
+		// Only the word after the group is the command; sg ignores the
+		// others.
 		"sg wheel make install curl": {"sg", "make"},
+		// The sg of util-linux reads its options in any position.
+		"sg docker --command 'jq . f'":    {"sg", "jq"},
+		"sg docker --command='jq . f'":    {"sg", "jq"},
+		"sg docker '-cjq . f'":            {"sg", "jq"},
+		"sg '-cjq . f' docker":            {"sg", "jq"},
+		"sg -c 'jq . f' docker curl":      {"sg", "jq"},
+		"sg --command 'jq . f' docker":    {"sg", "jq"},
+		"sg -c \"$cmd\" docker; tar xf a": {"sg", "tar"},
+		"sg docker -- 'jq . f'":           {"sg", "jq"},
+		"sg docker --version curl":        {"sg"},
 	}
 	for script, want := range tests {
 		if got := Commands(script); !slices.Equal(got, want) {
