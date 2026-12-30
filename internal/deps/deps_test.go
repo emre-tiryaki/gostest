@@ -497,6 +497,8 @@ func TestCommandsSg(t *testing.T) {
 		"sg docker -c \"jq . f; curl x\"": {"sg", "jq", "curl"},
 		"sg docker jq . f":                {"sg", "jq"},
 		"sg - docker -c 'curl x'":         {"sg", "curl"},
+		"sg -l docker -c 'jq . f'":        {"sg", "jq"},
+		"sg -l docker 'jq . f'":           {"sg", "jq"},
 		"sg docker":                       {"sg"},
 		"sg docker -c \"$cmd\"; tar xf a": {"sg", "tar"},
 		// Only the word after the group is the command; sg ignores the
