@@ -178,6 +178,7 @@ PASS   fedora     /bin/sh = bash         exit 0  400ms
 | `--no-auto-install` | Do not mount host tools or install missing commands automatically (see below); test the images as they are. |
 | `--cleanup` | When the run ends, remove the images it pulled or built (see below). |
 | `--clear-cache` | Remove cached results. |
+| `--clear-images` | Remove every image gostest ever built (see below). Without a command, nothing is run. |
 | `--save-deps` | Do not run anything: scan the command for the commands it needs and add them to `dependencies` in the configuration file, creating it when missing (see below). |
 | `--format FORMAT` | `text` or `json`. |
 | `--color WHEN` | `auto`, `always` or `never`. `NO_COLOR` is honoured. |
@@ -257,7 +258,8 @@ cannot pin a version; on a different day you may get different behaviour.
 A new image replaces the old one only if Ubuntu and gostest's own macOS files
 are unchanged. Otherwise the old one stays, even with `--cleanup`: list them
 with `docker images gostest/macos` and remove old ones with
-`docker rmi gostest/macos:<tag>`.
+`docker rmi gostest/macos:<tag>`, or remove all images gostest built with
+`gostest --clear-images`.
 
 It is a simulation, not a Mac. Known differences:
 
@@ -448,6 +450,21 @@ them. If an image cannot be removed,
 for example because another container uses it, gostest prints a warning and
 the exit code does not change.
 
+`--cleanup` only covers the images of that run. To remove those left by all
+earlier runs at once:
+
+```bash
+gostest --clear-images
+```
+
+This removes every `gostest/<distro>:<hash>` image from both Docker and Podman,
+or only from the engine named by `--engine` or the configuration. Base images
+such as `debian:latest` are kept, even if gostest pulled them, because your
+other containers may use them. The next run builds what it needs again, which
+for `macos` means a large download. If an image cannot be removed, the others
+still are, and the exit code is `3`. Docker's build cache is not touched;
+`docker builder prune` frees it, for all your projects.
+
 ### What gets explained
 
 When a distribution differs from the reference, gostest looks at the new
@@ -524,7 +541,7 @@ The project is at an early stage.
 - [x] Result cache and `--no-cache`
 - [x] Automatic installation of missing commands and `--no-auto-install`
 - [x] Mounting missing host tools (scripts, static binaries) into the containers
-- [x] `--cleanup` to remove the images of a run
+- [x] `--cleanup` to remove the images of a run, `--clear-images` for those of every run
 - [x] `--pull` to refresh the base images
 - [x] Concurrency limit and timeout configuration
 - [x] Detailed reporting that shows the cause of a difference

@@ -335,7 +335,16 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		if engineName == "" {
 			engineName = cfg.Engine
 		}
-		if err := a.clearImages(ctx, engineName); err != nil {
+		out := a.Stdout
+		if len(rest) > 0 {
+			out = a.Stderr // stdout is for the report
+		}
+		err := a.clearImages(ctx, engineName, out)
+		if ctx.Err() != nil {
+			a.errorf("interrupted")
+			return ExitInterrupted
+		}
+		if err != nil {
 			a.errorf("%v", err)
 			return ExitRuntime
 		}
@@ -589,14 +598,9 @@ func (a *App) containers(ctx context.Context, name string, pull bool) (Container
 	if name != "" {
 		return a.openContainers(ctx, name, pull)
 	}
-	var candidates []string
-	for _, candidate := range []string{"docker", "podman"} {
-		if _, err := a.LookPath(candidate); err == nil {
-			candidates = append(candidates, candidate)
-		}
-	}
+	candidates := a.installedEngines()
 	if len(candidates) == 0 {
-		return nil, errors.New("no container engine found: install Docker or Podman")
+		return nil, errNoEngine
 	}
 	var failures []string
 	for _, candidate := range candidates {
@@ -611,6 +615,20 @@ func (a *App) containers(ctx context.Context, name string, pull bool) (Container
 		return c, nil
 	}
 	return nil, errors.New(strings.Join(failures, "; "))
+}
+
+var errNoEngine = errors.New("no container engine found: install Docker or Podman")
+
+// installedEngines returns which of docker and podman are on PATH, in order
+// of preference.
+func (a *App) installedEngines() []string {
+	var found []string
+	for _, name := range []string{"docker", "podman"} {
+		if _, err := a.LookPath(name); err == nil {
+			found = append(found, name)
+		}
+	}
+	return found
 }
 
 // openContainers creates the named engine and checks that it can run.
@@ -666,14 +684,43 @@ func (a *App) clearCache() error {
 	return store.Clear()
 }
 
-// clearImages implements --clear-images.
-func (a *App) clearImages(ctx context.Context, name string) error {
-	c, err := a.containers(ctx, name, false)
-	if err != nil {
-		return err
+// clearImages implements --clear-images: it removes the images of the engine
+// called name or, when it is empty, of both engines, since each has its own
+// image store. An engine that is not available is only a warning when the
+// other one is. The counts are written to out.
+func (a *App) clearImages(ctx context.Context, name string, out io.Writer) error {
+	names := []string{name}
+	if name == "" {
+		if names = a.installedEngines(); len(names) == 0 {
+			return errNoEngine
+		}
 	}
-	_, err = c.ClearImages(ctx)
-	return err
+	opened := false
+	var unavailable, errs []error
+	for _, n := range names {
+		c, err := a.openContainers(ctx, n, false)
+		if err != nil {
+			unavailable = append(unavailable, err)
+			continue
+		}
+		opened = true
+		removed, err := c.ClearImages(ctx)
+		plural := "s"
+		if removed == 1 {
+			plural = ""
+		}
+		fmt.Fprintf(out, "gostest: %s: removed %d image%s\n", n, removed, plural)
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if !opened {
+		return errors.Join(unavailable...)
+	}
+	for _, err := range unavailable {
+		a.errorf("warning: %v", err)
+	}
+	return errors.Join(errs...)
 }
 
 // cleanupTimeout bounds removing the images after a run.
@@ -803,6 +850,8 @@ Flags:
       --cleanup           remove the images pulled or built for the run
                           when it ends
       --clear-cache       remove cached results
+      --clear-images      remove every image built by any run, in Docker and
+                          Podman unless --engine names one; keeps base images
       --save-deps         do not run: scan the command for the commands it
                           needs and add them to "dependencies" in the
                           configuration file, which is created if missing
