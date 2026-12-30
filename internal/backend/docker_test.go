@@ -32,6 +32,7 @@ type fakeEngine struct {
 	inspErr  string                       // non-empty: image inspect fails with this stderr
 	listErr  string                       // non-empty: image ls fails with this stderr
 	onList   func()                       // non-nil: called by image ls before it answers
+	listing  string                       // what image ls prints when it lists every image
 	builds   int
 	pullGate chan struct{} // non-nil: pulls wait for it to close
 
@@ -100,6 +101,9 @@ func (f *fakeEngine) Exec(ctx context.Context, stdin io.Reader, name string, arg
 			}
 			if f.listErr != "" {
 				return nil, []byte(f.listErr), 1, nil
+			}
+			if argAfter(args, "--format") != "" {
+				return []byte(f.listing), nil, 0, nil
 			}
 			return []byte(id), nil, 0, nil
 		}
@@ -1662,6 +1666,95 @@ func TestCleanupReportsFailuresAndContinues(t *testing.T) {
 	}
 	if got := f.removed(); !slices.Contains(got, "alpine:latest") {
 		t.Fatalf("removed %v: the other images should still be removed", got)
+	}
+}
+
+// listImages makes refs the local images, listed in that order.
+func (f *fakeEngine) listImages(refs ...string) {
+	for _, ref := range refs {
+		f.images[strings.TrimPrefix(ref, "localhost/")] = "sha256:" + ref
+	}
+	f.listing = strings.Join(refs, "\n") + "\n"
+}
+
+func TestClearImagesRemovesOnlyGostestImages(t *testing.T) {
+	f := newFakeEngine()
+	f.listImages(
+		"gostest/alpine:0123456789ab",
+		"gostest/wsl-22.04:ba9876543210",
+		"alpine:latest",
+		"<none>:<none>",
+		"gostest/alpine:<none>",
+		"gostest/alpine:latest",
+		"gostest/tools/x:0123456789ab",
+		"gostest-other/alpine:0123456789ab",
+		"registry.example.com/gostest/alpine:0123456789ab",
+	)
+	n, err := newTestDocker(f).ClearImages(context.Background())
+	if err != nil {
+		t.Fatalf("ClearImages: %v", err)
+	}
+	// In the order listed, newest first: images are built on older ones.
+	want := []string{"gostest/alpine:0123456789ab", "gostest/wsl-22.04:ba9876543210"}
+	if got := f.removed(); !slices.Equal(got, want) || n != len(want) {
+		t.Fatalf("removed %d: %v, want %v", n, got, want)
+	}
+}
+
+// Podman lists local images as localhost/<name>.
+func TestClearImagesListedUnderLocalhost(t *testing.T) {
+	f := newFakeEngine()
+	f.listImages("localhost/gostest/alpine:0123456789ab", "docker.io/library/alpine:latest")
+	n, err := newTestDocker(f).ClearImages(context.Background())
+	if got := f.removed(); err != nil || n != 1 || !slices.Equal(got, []string{"gostest/alpine:0123456789ab"}) {
+		t.Fatalf("removed %d: %v, err = %v; want only the gostest image", n, got, err)
+	}
+}
+
+func TestClearImagesWithoutImages(t *testing.T) {
+	f := newFakeEngine()
+	n, err := newTestDocker(f).ClearImages(context.Background())
+	if got := f.removed(); err != nil || n != 0 || len(got) != 0 {
+		t.Fatalf("removed %d: %v, err = %v; want nothing", n, got, err)
+	}
+}
+
+func TestClearImagesListFailure(t *testing.T) {
+	f := newFakeEngine()
+	f.listErr = "failed to connect to the docker API\n"
+	if _, err := newTestDocker(f).ClearImages(context.Background()); err == nil || !strings.Contains(err.Error(), "failed to connect") {
+		t.Fatalf("err = %v, want the engine's error", err)
+	}
+}
+
+func TestClearImagesReportsFailuresAndContinues(t *testing.T) {
+	const used, gone, free = "gostest/a:000000000001", "gostest/b:000000000002", "gostest/c:000000000003"
+	f := newFakeEngine()
+	f.listImages(used, gone, free)
+	f.rmErr[used] = "Error response from daemon: conflict: image is being used by running container 1234\n"
+	delete(f.images, gone) // removed by someone else meanwhile
+	n, err := newTestDocker(f).ClearImages(context.Background())
+	if err == nil || !strings.Contains(err.Error(), used) || !strings.Contains(err.Error(), "being used") {
+		t.Errorf("err = %v, want image name and engine message", err)
+	}
+	if err != nil && strings.Contains(err.Error(), gone) {
+		t.Errorf("err = %v: an image that is gone is not a failure", err)
+	}
+	if _, left := f.images[free]; left || n != 1 {
+		t.Errorf("removed %d, images left: %v; want only %s removed", n, f.images, free)
+	}
+}
+
+func TestClearImagesStopsWhenInterrupted(t *testing.T) {
+	f := newFakeEngine()
+	f.listImages("gostest/a:000000000001", "gostest/b:000000000002")
+	ctx, cancel := context.WithCancel(context.Background())
+	f.onList = cancel
+	if _, err := newTestDocker(f).ClearImages(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("err = %v, want context.Canceled", err)
+	}
+	if got := f.removed(); len(got) != 0 {
+		t.Errorf("removed %v after the interruption", got)
 	}
 }
 
