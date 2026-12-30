@@ -62,6 +62,9 @@ type Containers interface {
 	// Cleanup removes the images the run left behind, see
 	// backend.Docker.Cleanup.
 	Cleanup(ctx context.Context) error
+	// ClearImages removes the images built by any run and returns how
+	// many, see backend.Docker.ClearImages.
+	ClearImages(ctx context.Context) (int, error)
 }
 
 // App is the command line application with its dependencies, which tests
@@ -181,6 +184,7 @@ type flags struct {
 	noAutoInst   bool
 	cleanup      bool
 	clearCache   bool
+	clearImages  bool
 	saveDeps     bool
 	format       string
 	color        string
@@ -229,6 +233,7 @@ func (a *App) parseFlags(args []string) (*flags, []string, error) {
 	fs.BoolVar(&f.noAutoInst, "no-auto-install", false, "")
 	fs.BoolVar(&f.cleanup, "cleanup", false, "")
 	fs.BoolVar(&f.clearCache, "clear-cache", false, "")
+	fs.BoolVar(&f.clearImages, "clear-images", false, "")
 	fs.BoolVar(&f.saveDeps, "save-deps", false, "")
 	fs.StringVar(&f.format, "format", "text", "")
 	fs.StringVar(&f.color, "color", "auto", "")
@@ -323,8 +328,20 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		}
 		if len(rest) == 0 {
 			fmt.Fprintln(a.Stdout, "gostest: cache cleared")
-			return ExitOK
 		}
+	}
+	if f.clearImages {
+		engineName := f.engine
+		if engineName == "" {
+			engineName = cfg.Engine
+		}
+		if err := a.clearImages(ctx, engineName); err != nil {
+			a.errorf("%v", err)
+			return ExitRuntime
+		}
+	}
+	if (f.clearCache || f.clearImages) && len(rest) == 0 {
+		return ExitOK
 	}
 
 	command := shellCommand(rest)
@@ -647,6 +664,16 @@ func (a *App) clearCache() error {
 		return err
 	}
 	return store.Clear()
+}
+
+// clearImages implements --clear-images.
+func (a *App) clearImages(ctx context.Context, name string) error {
+	c, err := a.containers(ctx, name, false)
+	if err != nil {
+		return err
+	}
+	_, err = c.ClearImages(ctx)
+	return err
 }
 
 // cleanupTimeout bounds removing the images after a run.

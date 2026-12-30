@@ -210,6 +210,27 @@ func (d *Docker) Cleanup(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// ClearImages removes every image gostest built, whichever run built it, and
+// returns how many. Base images are kept.
+func (d *Docker) ClearImages(ctx context.Context) (int, error) {
+	stdout, _, _, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "ls", "--format", "{{.Repository}}:{{.Tag}}")
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for ref := range strings.Lines(string(stdout)) {
+		ref = strings.TrimSpace(ref)
+		if !strings.HasPrefix(ref, "gostest/") {
+			continue
+		}
+		if _, _, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "rm", ref); err != nil || code != 0 {
+			return removed, fmt.Errorf("removing %s failed", ref)
+		}
+		removed++
+	}
+	return removed, nil
+}
+
 // own records ref for Cleanup.
 func (d *Docker) own(ref string) {
 	d.mu.Lock()

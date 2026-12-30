@@ -76,6 +76,9 @@ type fakeContainers struct {
 	cleanups      int
 	cleanupErr    error
 	cleanupCtxErr error // ctx.Err() seen by the last Cleanup
+
+	clears   []string         // engines ClearImages was called on
+	clearErr map[string]error // engine -> error of ClearImages
 }
 
 func (c *fakeContainers) Name() string { return c.name }
@@ -92,6 +95,17 @@ func (c *fakeContainers) Cleanup(ctx context.Context) error {
 	c.cleanups++
 	c.cleanupCtxErr = ctx.Err()
 	return c.cleanupErr
+}
+
+// ClearImages reports two removed images.
+func (c *fakeContainers) ClearImages(ctx context.Context) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clears = append(c.clears, c.name)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return 2, c.clearErr[c.name]
 }
 
 func (c *fakeContainers) cleanupCount() int {
