@@ -76,6 +76,9 @@ type fakeContainers struct {
 	cleanups      int
 	cleanupErr    error
 	cleanupCtxErr error // ctx.Err() seen by the last Cleanup
+
+	clears   []string         // engines ClearImages was called on
+	clearErr map[string]error // engine -> error of ClearImages
 }
 
 func (c *fakeContainers) Name() string { return c.name }
@@ -92,6 +95,17 @@ func (c *fakeContainers) Cleanup(ctx context.Context) error {
 	c.cleanups++
 	c.cleanupCtxErr = ctx.Err()
 	return c.cleanupErr
+}
+
+// ClearImages reports two removed images.
+func (c *fakeContainers) ClearImages(ctx context.Context) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clears = append(c.clears, c.name)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	return 2, c.clearErr[c.name]
 }
 
 func (c *fakeContainers) cleanupCount() int {
@@ -1077,6 +1091,100 @@ func TestCleanupWithoutEngine(t *testing.T) {
 	expectExit(t, h, h.run("-d", "alpine", "--cleanup", "true"), ExitRuntime)
 	if n := h.containers.cleanupCount(); n != 0 {
 		t.Fatalf("Cleanup calls = %d without an engine, want 0", n)
+	}
+}
+
+func TestClearImages(t *testing.T) {
+	both := map[string]bool{"docker": true, "podman": true}
+	dockerDown := map[string]error{"docker": errors.New("docker is not available: daemon down")}
+	allDown := map[string]error{"docker": errors.New("daemon down"), "podman": errors.New("no such socket")}
+	inUse := map[string]error{"docker": errors.New("image is being used")}
+	tests := []struct {
+		name     string
+		args     []string
+		config   string
+		paths    map[string]bool
+		down     map[string]error
+		clearErr map[string]error
+		exit     int
+		cleared  []string
+		stderr   []string
+	}{
+		{name: "every engine", paths: both, cleared: []string{"docker", "podman"}},
+		{name: "one engine installed", paths: map[string]bool{"podman": true}, cleared: []string{"podman"}},
+		{name: "engine flag", args: []string{"--engine", "podman"}, paths: both, cleared: []string{"podman"}},
+		{name: "engine in the configuration", config: `{"engine": "docker"}`, paths: both, cleared: []string{"docker"}},
+		{name: "one engine down", paths: both, down: dockerDown, cleared: []string{"podman"}, stderr: []string{"warning", "daemon down"}},
+		{name: "named engine down", args: []string{"--engine", "docker"}, paths: both, down: dockerDown, exit: ExitRuntime, stderr: []string{"daemon down"}},
+		{name: "every engine down", paths: both, down: allDown, exit: ExitRuntime, stderr: []string{"daemon down", "no such socket"}},
+		{name: "no engine installed", exit: ExitRuntime, stderr: []string{"Docker or Podman"}},
+		{name: "image in use", paths: both, clearErr: inUse, exit: ExitRuntime, cleared: []string{"docker", "podman"}, stderr: []string{"image is being used"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.paths = tt.paths
+			h.containers.engineErrs, h.containers.clearErr = tt.down, tt.clearErr
+			if tt.config != "" {
+				h.writeConfig(t, tt.config)
+			}
+			expectExit(t, h, h.run(append([]string{"--clear-images"}, tt.args...)...), tt.exit)
+			if !slices.Equal(h.containers.clears, tt.cleared) {
+				t.Errorf("cleared %v, want %v", h.containers.clears, tt.cleared)
+			}
+			for _, name := range tt.cleared {
+				if want := "gostest: " + name + ": removed 2 images\n"; !strings.Contains(h.stdout.String(), want) {
+					t.Errorf("stdout = %q, want %q", h.stdout, want)
+				}
+			}
+			for _, want := range tt.stderr {
+				if !strings.Contains(h.stderr.String(), want) {
+					t.Errorf("stderr = %q, want %q", h.stderr, want)
+				}
+			}
+			if len(tt.stderr) == 0 && h.stderr.Len() > 0 {
+				t.Errorf("unexpected stderr: %s", h.stderr)
+			}
+			if len(h.containers.runs) != 0 {
+				t.Error("--clear-images alone must not run anything")
+			}
+		})
+	}
+}
+
+func TestClearImagesThenRun(t *testing.T) {
+	h := newHarness(t)
+	expectExit(t, h, h.run("--clear-images", "--format", "json", "-d", "alpine", "x"), ExitOK)
+	if len(h.containers.clears) != 1 || len(h.containers.runs) != 1 {
+		t.Fatalf("cleared %v, ran %d times; want both once", h.containers.clears, len(h.containers.runs))
+	}
+	if !json.Valid(h.stdout.Bytes()) {
+		t.Errorf("stdout should hold only the report:\n%s", h.stdout)
+	}
+}
+
+func TestClearImagesAndCache(t *testing.T) {
+	h := newHarness(t)
+	expectExit(t, h, h.run("-d", "alpine", "x"), ExitOK)
+	expectExit(t, h, h.run("--clear-cache", "--clear-images"), ExitOK)
+	expectExit(t, h, h.run("-d", "alpine", "x"), ExitOK)
+	if len(h.containers.clears) != 1 || len(h.containers.runs) != 2 {
+		t.Fatalf("cleared %v, ran %d times; want images and results cleared", h.containers.clears, len(h.containers.runs))
+	}
+}
+
+func TestClearImagesInterrupted(t *testing.T) {
+	h := newHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	expectExit(t, h, h.app.Run(ctx, []string{"--clear-images"}), ExitInterrupted)
+}
+
+func TestClearImagesInUsage(t *testing.T) {
+	h := newHarness(t)
+	h.run("--help")
+	if !strings.Contains(h.stdout.String(), "--clear-images") {
+		t.Error("usage should document --clear-images")
 	}
 }
 

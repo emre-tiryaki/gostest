@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -192,14 +193,56 @@ func (d *Docker) Cleanup(ctx context.Context) error {
 	d.owned = nil
 	d.mu.Unlock()
 
+	slices.Reverse(owned)
+	_, err := d.removeImages(ctx, owned)
+	return err
+}
+
+// builtImage matches the images derivedTag names. Podman lists local images
+// as localhost/<name>.
+var builtImage = regexp.MustCompile(`^(?:localhost/)?(gostest/[^/:]+:[0-9a-f]{12})$`)
+
+// ClearImages removes every image gostest built, whichever run built it, and
+// returns how many. Base images are kept, even those gostest pulled, since
+// nothing tells them from images the user pulled. Failures are handled as
+// in Cleanup.
+func (d *Docker) ClearImages(ctx context.Context) (int, error) {
+	stdout, stderr, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "ls", "--format", "{{.Repository}}:{{.Tag}}")
+	if err != nil {
+		return 0, fmt.Errorf("%s image ls: %w", d.Binary, err)
+	}
+	if code != 0 {
+		return 0, fmt.Errorf("%s image ls: %s", d.Binary, tail(string(stderr), 3))
+	}
+	// Both engines list the newest images first, so those built on top of
+	// others come before them.
+	var refs []string
+	for line := range strings.Lines(string(stdout)) {
+		if m := builtImage.FindStringSubmatch(strings.TrimSpace(line)); m != nil {
+			refs = append(refs, m[1])
+		}
+	}
+	return d.removeImages(ctx, refs)
+}
+
+// removeImages removes refs in order and returns how many it removed. An
+// image that no longer exists is not an error; other failures are collected
+// and returned after trying every image, unless ctx ends first.
+func (d *Docker) removeImages(ctx context.Context, refs []string) (int, error) {
+	removed := 0
 	var errs []error
-	for _, ref := range slices.Backward(owned) {
+	for _, ref := range refs {
+		if ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
 		_, stderr, code, err := d.Exec.Exec(ctx, nil, d.Binary, "image", "rm", ref)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("removing %s: %w", ref, err))
 			continue
 		}
 		if code == 0 {
+			removed++
 			continue
 		}
 		if _, exists, ierr := d.imageID(ctx, ref); ierr == nil && !exists {
@@ -207,7 +250,7 @@ func (d *Docker) Cleanup(ctx context.Context) error {
 		}
 		errs = append(errs, fmt.Errorf("removing %s: %s", ref, tail(string(stderr), 3)))
 	}
-	return errors.Join(errs...)
+	return removed, errors.Join(errs...)
 }
 
 // own records ref for Cleanup.

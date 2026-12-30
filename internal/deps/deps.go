@@ -116,6 +116,9 @@ type wrapper struct {
 	// argOpts are the single-letter options that take the next word as
 	// their value.
 	argOpts string
+	// attachedOpts are the single-letter options whose optional value is
+	// the rest of the word, never the next one, as nsenter -n/proc/1/ns/net.
+	attachedOpts string
 	// longArgOpts are the space separated long options that take the
 	// next word as their value, unless it is given as --name=value.
 	longArgOpts string
@@ -143,6 +146,7 @@ var wrappers = map[string]wrapper{
 	"runuser":   {argOpts: "ugGcsw", longArgOpts: "user group supp-group shell command session-command whitelist-environment"},
 	"setpriv":   {longArgOpts: "reuid regid ruid rgid groups inh-caps ambient-caps bounding-set securebits pdeathsig selinux-label apparmor-profile landlock-access", noCmdOpts: "d dump"},
 	"nohup":     {},
+	"nsenter":   {argOpts: "tNSG", attachedOpts: "muinpCUTrwW", longArgOpts: "target net-socket setuid setgid"},
 	"pkexec":    {longArgOpts: "user"},
 	"setarch":   {skipFirst: true, noCmdOpts: "list show"},
 	"linux32":   {},
@@ -151,6 +155,7 @@ var wrappers = map[string]wrapper{
 	"x86_64":    {},
 	"setsid":    {},
 	"ssh-agent": {argOpts: "aEOPt", noCmdOpts: "k"},
+	"strace":    {argOpts: "abeopsuEIOPSUX", longArgOpts: "abbrev argv0 attach color columns const-print-style decode-pids detach-on env fault inject interruptible kvm output raw read signal signals stack-trace-frame-limit status string-limit summary-columns summary-sort-by summary-syscall-overhead syscall-limit trace trace-fds trace-path user verbose write"},
 	"stdbuf":    {argOpts: "ioe", longArgOpts: "input output error"},
 	"sudo":      {argOpts: "ugCDhprRtUT", longArgOpts: "user group close-from chdir host prompt role type other-user command-timeout chroot", noCmdOpts: "e edit"},
 	"taskset":   {skipFirst: true, noCmdOpts: "p pid"},
@@ -169,8 +174,8 @@ func (w wrapper) takesValue(opt string) bool {
 	}
 	// In a group such as -rn, the first option that takes a value uses
 	// the rest of the word, or the next word when it is the last letter.
-	i := strings.IndexAny(opt[1:], w.argOpts)
-	return i >= 0 && i == len(opt)-2
+	i := strings.IndexAny(opt[1:], w.argOpts+w.attachedOpts)
+	return i >= 0 && i == len(opt)-2 && strings.IndexByte(w.argOpts, opt[1+i]) >= 0
 }
 
 // runsNoCommand reports whether the option word opt of the wrapper means

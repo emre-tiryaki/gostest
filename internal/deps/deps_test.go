@@ -522,6 +522,38 @@ func TestCommandsSg(t *testing.T) {
 	}
 }
 
+func TestCommandsStraceNsenter(t *testing.T) {
+	tests := map[string][]string{
+		"strace jq .":                             {"strace", "jq"},
+		"strace -f -o trace.log jq .":             {"strace", "jq"},
+		"strace -fo trace.log jq .":               {"strace", "jq"},
+		"strace -e trace=open -s 80 jq .":         {"strace", "jq"},
+		"strace --output trace.log jq .":          {"strace", "jq"},
+		"strace --trace=open -u nobody jq":        {"strace", "jq"},
+		"strace -E LANG=C --argv0 x jq .":         {"strace", "jq"},
+		"strace --signals none jq .":              {"strace", "jq"},
+		"strace --color always jq .":              {"strace", "jq"},
+		"strace -p 700":                           {"strace"},
+		"nsenter -t 1 -m jq .":                    {"nsenter", "jq"},
+		"nsenter --target=1 --mount jq .":         {"nsenter", "jq"},
+		"nsenter --target 1 -W/srv jq .":          {"nsenter", "jq"},
+		"nsenter -t 1 -m -W jq .":                 {"nsenter", "jq"},
+		"nsenter -t 1 -S 1000 -G 1000 jq .":       {"nsenter", "jq"},
+		"nsenter -t 1 --setuid 0 --setgid 0 jq .": {"nsenter", "jq"},
+		"nsenter -t 1 -N 3 jq .":                  {"nsenter", "jq"},
+		"nsenter -t 1 --net-socket 3 jq .":        {"nsenter", "jq"},
+		"nsenter -n/proc/1/ns/net jq .":           {"nsenter", "jq"},
+		"nsenter -m/proc/1/ns/mnt -r jq .":        {"nsenter", "jq"},
+		// Without a command nsenter runs the shell.
+		"nsenter -t 1 -m": {"nsenter"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsSSHAgent(t *testing.T) {
 	tests := map[string][]string{
 		"ssh-agent bash -c 'ssh-add k; git pull'": {"ssh-agent", "bash", "ssh-add", "git"},
