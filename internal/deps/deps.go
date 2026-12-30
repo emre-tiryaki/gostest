@@ -1001,12 +1001,18 @@ func (p *parser) arg(i int) int {
 			p.args(w)
 		}
 	case p.cur == "sg":
-		// sg [-] GROUP [[-c] COMMAND] runs COMMAND with sh -c; later
-		// words are the arguments of that shell.
+		// sg [-] GROUP [[-c] COMMAND] runs COMMAND with a shell and
+		// ignores later words. The sg of util-linux also takes -c and
+		// --command before GROUP.
 		switch {
-		case p.operands == 0 && w == "-":
-		case p.operands == 0 || (p.operands == 1 && w == "-c"):
-			p.operands++
+		case opt:
+			if !p.shellCommand(i, "c", "command") {
+				p.args("") // --help and --version run nothing
+			}
+		case p.operands == 0:
+			if w != "-" {
+				p.operands++
+			}
 		default:
 			if !t.dynamic {
 				p.res.parse(w)
