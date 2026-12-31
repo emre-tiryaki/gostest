@@ -114,6 +114,12 @@ func TestLocalTimeout(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 3*time.Second {
 		t.Errorf("timeout took %v", elapsed)
 	}
+
+	// A timeout can expire before the shell starts. It is still a timeout.
+	res = runLocal(t, Spec{Command: "sleep 10", Timeout: time.Nanosecond})
+	if !res.TimedOut || res.ExitCode != ExitTimeout {
+		t.Errorf("expired before the start: got %+v, want TimedOut and exit code %d", res, ExitTimeout)
+	}
 }
 
 func TestLocalTimeoutKillsChildProcesses(t *testing.T) {
