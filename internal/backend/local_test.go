@@ -173,3 +173,24 @@ func TestLocalBackgroundProcessHoldingOutput(t *testing.T) {
 		t.Fatalf("result = %+v, want exit 0 and stdout %q", res, "hi\n")
 	}
 }
+
+func TestLocalIgnoresOutputAfterShellExits(t *testing.T) {
+	// A container stops when its shell exits, so the reference must not
+	// capture what a background job prints later.
+	res := runLocal(t, Spec{Command: "(sleep 1; echo late) & echo hi"})
+	if res.Stdout != "hi\n" {
+		t.Fatalf("stdout = %q, want %q", res.Stdout, "hi\n")
+	}
+	if res.Duration > 900*time.Millisecond {
+		t.Fatalf("duration = %v, want the shell's own run time", res.Duration)
+	}
+}
+
+func TestLocalStopsBackgroundJobsWhenShellExits(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "marker")
+	runLocal(t, Spec{Command: "(sleep 0.5; touch '" + marker + "') >/dev/null 2>&1 &"})
+	time.Sleep(time.Second)
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a background job kept running on the host after the shell exited")
+	}
+}
