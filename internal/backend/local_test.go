@@ -3,7 +3,9 @@ package backend
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -164,13 +166,34 @@ func TestLocalInheritsEnvironment(t *testing.T) {
 }
 
 func TestLocalBackgroundProcessHoldingOutput(t *testing.T) {
-	// The shell exits at once; the background process keeps the pipes open.
-	res, err := Local{}.Run(context.Background(), Spec{Command: "sleep 4 & echo hi"})
-	if err != nil {
-		t.Fatalf("Run: %v", err)
+	if _, err := exec.LookPath("setsid"); err != nil {
+		t.Skip("setsid is not installed")
+	}
+	// The job leaves the process group, so it survives the shell and keeps the
+	// pipes open. What it prints after the shell exits is not in the result.
+	marker := filepath.Join(t.TempDir(), "started")
+	start := time.Now()
+	res := runLocal(t, Spec{
+		Command: "setsid sh -c 'touch \"$0\"; sleep 1; echo late; sleep 9' '" + marker + "' & " +
+			"until [ -e '" + marker + "' ]; do sleep 0.01; done; echo hi",
+		// Shorter than the job, so waiting for it would look like a timeout.
+		Timeout: 1900 * time.Millisecond,
+	})
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("Run took %v, want it to end with the shell", elapsed)
 	}
 	if res.ExitCode != 0 || res.TimedOut || res.Stdout != "hi\n" {
-		t.Fatalf("result = %+v, want exit 0 and stdout %q", res, "hi\n")
+		t.Errorf("result = %+v, want exit 0 and stdout %q", res, "hi\n")
+	}
+
+	// Not waiting for the pipes to close must not lose what is already in them.
+	// Repeated because a loss depends on how far the reader got at the exit.
+	const pipeSize = 64 << 10
+	for range 100 {
+		res := runLocal(t, Spec{Command: fmt.Sprintf("exec dd if=/dev/zero bs=%d count=1 2>/dev/null", pipeSize)})
+		if len(res.Stdout) != pipeSize {
+			t.Fatalf("captured %d bytes, want the full pipe buffer of %d", len(res.Stdout), pipeSize)
+		}
 	}
 }
 
