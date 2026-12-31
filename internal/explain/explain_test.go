@@ -8,6 +8,7 @@ import (
 
 	"github.com/emre-tiryaki/gostest/internal/backend"
 	"github.com/emre-tiryaki/gostest/internal/compare"
+	"github.com/emre-tiryaki/gostest/internal/distro"
 )
 
 var dashCtx = Context{Distro: "debian", Shell: "dash", RefShell: "bash"}
@@ -846,6 +847,10 @@ func FuzzExplain(f *testing.F) {
 	f.Add("first\nsecond\n", "second\nfirst\n", false, false)
 	f.Add("warn\r\n", "warn\n", false, false)
 	f.Add("", "\xff\x00", false, false)
+	f.Add("", "sh: 1: ./run.sh: not found\n", false, false)
+	f.Add("", "./a.sh: line 2: declare: -A: invalid option\n", false, false)
+	f.Add("", "./s.sh: 2: /mnt/c/Windows/CLIP.EXE: not found\n", false, false)
+	f.Add("", "6.6.87.2-microsoft-standard-WSL2\n", false, false)
 
 	f.Fuzz(func(t *testing.T, refStderr, gotStderr string, strict, ignore bool) {
 		// Keep the fuzz worker focused on diagnostic parsing rather than
@@ -859,25 +864,32 @@ func FuzzExplain(f *testing.F) {
 			StrictOrder:  strict,
 			IgnoreStderr: ignore,
 		})
-		reasons := Explain(ref, got, cmp, dashCtx)
-		if cmp.Match() {
-			if len(reasons) != 0 {
-				t.Fatalf("matching runs need no reasons: %+v", reasons)
+		for _, name := range MissingCommands(ref, got) {
+			if !distro.ValidCommandName(name) {
+				t.Fatalf("invalid command name %q", name)
 			}
-			return
 		}
-		if len(reasons) == 0 {
-			t.Fatal("different stderr needs an explanation")
-		}
-		seen := make(map[Reason]bool)
-		for _, r := range reasons {
-			if r.Kind == "" || r.Message == "" {
-				t.Fatalf("empty reason: %+v", r)
+		for _, c := range []Context{dashCtx, macosCtx, wslCtx} {
+			reasons := Explain(ref, got, cmp, c)
+			if cmp.Match() {
+				if len(reasons) != 0 {
+					t.Fatalf("%s: matching runs need no reasons: %+v", c.Distro, reasons)
+				}
+				continue
 			}
-			if seen[r] {
-				t.Fatalf("duplicate reason: %+v", r)
+			if len(reasons) == 0 {
+				t.Fatalf("%s: different stderr needs an explanation", c.Distro)
 			}
-			seen[r] = true
+			seen := make(map[Reason]bool)
+			for _, r := range reasons {
+				if r.Kind == "" || r.Message == "" {
+					t.Fatalf("%s: empty reason: %+v", c.Distro, r)
+				}
+				if seen[r] {
+					t.Fatalf("%s: duplicate reason: %+v", c.Distro, r)
+				}
+				seen[r] = true
+			}
 		}
 	})
 }
