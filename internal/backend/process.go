@@ -37,8 +37,9 @@ func withTimeout(ctx context.Context, d time.Duration) (context.Context, context
 	return context.WithCancel(ctx)
 }
 
-// runProcess runs name with args in its own process group. When the
-// timeout expires the whole group is killed and the result is marked
+// runProcess runs name with args in its own process group. The whole group
+// is killed when the process exits, so nothing it started in the group
+// outlives it, and when the timeout expires, which marks the result
 // TimedOut; when ctx itself ends, ctx.Err() is returned.
 func runProcess(ctx context.Context, timeout time.Duration, dir string, stdin io.Reader, name string, args ...string) (Result, error) {
 	return runCapped(ctx, MaxOutput, timeout, dir, stdin, name, args...)
@@ -83,15 +84,18 @@ func runCapped(ctx context.Context, limit int, timeout time.Duration, dir string
 	copying.Go(func() { io.Copy(stderr, errR) })
 	err = cmd.Wait()
 	duration := time.Since(start)
+	timedOut := runCtx.Err() != nil
 	// A container stops when its shell exits: end the jobs left in the
 	// background the same way, so they neither print later nor keep running.
 	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	// shortcut: a process that left the group (setsid) can still hold the
-	// pipes; stop reading after a grace period instead of tracking it.
-	deadline := time.Now().Add(2 * time.Second)
-	outR.SetReadDeadline(deadline)
-	errR.SetReadDeadline(deadline)
+	// shortcut: a process that left the group (setsid) keeps running and can
+	// hold the pipes open, so do not wait for EOF: stop the copies and take
+	// only what is already in the pipes. Track it if it must be stopped too.
+	outR.SetReadDeadline(time.Now())
+	errR.SetReadDeadline(time.Now())
 	copying.Wait()
+	drain(stdout, outR)
+	drain(stderr, errR)
 	res := Result{
 		Stdout:    stdout.buf.String(),
 		Stderr:    stderr.buf.String(),
@@ -101,7 +105,7 @@ func runCapped(ctx context.Context, limit int, timeout time.Duration, dir string
 	switch {
 	case ctx.Err() != nil:
 		return res, ctx.Err()
-	case runCtx.Err() != nil:
+	case timedOut:
 		res.TimedOut = true
 		res.ExitCode = ExitTimeout
 		return res, nil
@@ -112,6 +116,23 @@ func runCapped(ctx context.Context, limit int, timeout time.Duration, dir string
 		return res, nil
 	}
 	return res, err
+}
+
+// drain copies what the pipe r holds right now to w, without waiting for more.
+// It reads once, so that a process that never stops writing cannot hold it.
+func drain(w io.Writer, r *os.File) {
+	conn, err := r.SyscallConn()
+	if err != nil {
+		return
+	}
+	r.SetReadDeadline(time.Time{}) // an expired deadline makes conn.Read fail
+	buf := make([]byte, 1<<20)     // the largest pipe an unprivileged Linux process can set
+	conn.Read(func(fd uintptr) bool {
+		if n, _ := syscall.Read(int(fd), buf); n > 0 {
+			w.Write(buf[:n])
+		}
+		return true // never wait for the pipe to become readable
+	})
 }
 
 // exitCode reports 128+signal for signalled processes, like a shell does.
