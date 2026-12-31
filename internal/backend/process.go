@@ -76,7 +76,14 @@ func runCapped(ctx context.Context, limit int, timeout time.Duration, dir string
 	err = cmd.Start()
 	outW.Close()
 	errW.Close()
-	if err != nil {
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		return Result{}, ctx.Err()
+	case errors.Is(err, context.DeadlineExceeded):
+		// Start refuses to run a command whose timeout has already expired.
+		return Result{TimedOut: true, ExitCode: ExitTimeout}, nil
+	default:
 		return Result{}, err
 	}
 	var copying sync.WaitGroup
