@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -49,23 +51,52 @@ func runCapped(ctx context.Context, limit int, timeout time.Duration, dir string
 
 	stdout := &limitedBuffer{limit: limit}
 	stderr := &limitedBuffer{limit: limit}
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		return Result{}, err
+	}
+	defer outR.Close()
+	errR, errW, err := os.Pipe()
+	if err != nil {
+		outW.Close()
+		return Result{}, err
+	}
+	defer errR.Close()
 	cmd := exec.CommandContext(runCtx, name, args...)
 	cmd.Dir = dir
 	cmd.Stdin = stdin
-	cmd.Stdout, cmd.Stderr = stdout, stderr
+	// With *os.File outputs, Wait returns when the process exits instead of
+	// waiting for every process that inherited the pipes.
+	cmd.Stdout, cmd.Stderr = outW, errW
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	// Stop waiting for output pipes shortly after the kill, even if some
-	// process outside the group still holds them open.
-	cmd.WaitDelay = 2 * time.Second
 
 	start := time.Now()
-	err := cmd.Run()
+	err = cmd.Start()
+	outW.Close()
+	errW.Close()
+	if err != nil {
+		return Result{}, err
+	}
+	var copying sync.WaitGroup
+	copying.Go(func() { io.Copy(stdout, outR) })
+	copying.Go(func() { io.Copy(stderr, errR) })
+	err = cmd.Wait()
+	duration := time.Since(start)
+	// A container stops when its shell exits: end the jobs left in the
+	// background the same way, so they neither print later nor keep running.
+	syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	// shortcut: a process that left the group (setsid) can still hold the
+	// pipes; stop reading after a grace period instead of tracking it.
+	deadline := time.Now().Add(2 * time.Second)
+	outR.SetReadDeadline(deadline)
+	errR.SetReadDeadline(deadline)
+	copying.Wait()
 	res := Result{
 		Stdout:    stdout.buf.String(),
 		Stderr:    stderr.buf.String(),
 		Truncated: stdout.truncated || stderr.truncated,
-		Duration:  time.Since(start),
+		Duration:  duration,
 	}
 	switch {
 	case ctx.Err() != nil:
@@ -78,11 +109,6 @@ func runCapped(ctx context.Context, limit int, timeout time.Duration, dir string
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		res.ExitCode = exitCode(exitErr)
-		return res, nil
-	}
-	if errors.Is(err, exec.ErrWaitDelay) {
-		// The command succeeded, but a process it left in the background
-		// still held the output pipes after WaitDelay.
 		return res, nil
 	}
 	return res, err
