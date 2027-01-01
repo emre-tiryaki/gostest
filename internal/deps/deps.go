@@ -149,7 +149,7 @@ var wrappers = map[string]wrapper{
 	"nohup":        {},
 	"nsenter":      {argOpts: "tNSG", attachedOpts: "muinpCUTrwW", longArgOpts: "target net-socket setuid setgid"},
 	"pkexec":       {longArgOpts: "user"},
-	"proxychains":  {},
+	"proxychains":  {argOpts: "f"},
 	"proxychains4": {argOpts: "f"},
 	"setarch":      {skipFirst: true, noCmdOpts: "list show"},
 	"linux32":      {},
