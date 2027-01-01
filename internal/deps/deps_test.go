@@ -575,6 +575,27 @@ func TestCommandsStraceNsenter(t *testing.T) {
 	}
 }
 
+func TestCommandsUnbufferChronicTorsocksProxychains(t *testing.T) {
+	tests := map[string][]string{
+		"unbuffer jq .":                                {"unbuffer", "jq"},
+		"unbuffer -p jq . | less":                      {"unbuffer", "jq", "less"},
+		"chronic jq .":                                 {"chronic", "jq"},
+		"chronic -ve jq .":                             {"chronic", "jq"},
+		"torsocks curl example.org":                    {"torsocks", "curl"},
+		"torsocks -i -P 9050 curl example.org":         {"torsocks", "curl"},
+		"torsocks -u me -p secret -a 127.0.0.1 curl x": {"torsocks", "curl"},
+		"torsocks --port 9050 --user=me curl x":        {"torsocks", "curl"},
+		"proxychains curl x":                           {"proxychains", "curl"},
+		"proxychains4 curl x":                          {"proxychains4", "curl"},
+		"proxychains4 -q -f p.conf curl x":             {"proxychains4", "curl"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsSSHAgent(t *testing.T) {
 	tests := map[string][]string{
 		"ssh-agent bash -c 'ssh-add k; git pull'": {"ssh-agent", "bash", "ssh-add", "git"},
