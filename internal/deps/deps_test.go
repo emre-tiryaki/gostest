@@ -586,6 +586,7 @@ func TestCommandsUnbufferChronicTorsocksProxychains(t *testing.T) {
 		"torsocks -u me -p secret -a 127.0.0.1 curl x": {"torsocks", "curl"},
 		"torsocks --port 9050 --user=me curl x":        {"torsocks", "curl"},
 		"proxychains curl x":                           {"proxychains", "curl"},
+		"proxychains -f p.conf curl x":                 {"proxychains", "curl"},
 		"proxychains4 curl x":                          {"proxychains4", "curl"},
 		"proxychains4 -q -f p.conf curl x":             {"proxychains4", "curl"},
 	}
