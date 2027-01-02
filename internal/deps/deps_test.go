@@ -597,6 +597,30 @@ func TestCommandsUnbufferChronicTorsocksProxychains(t *testing.T) {
 	}
 }
 
+func TestCommandsSshpassLtrace(t *testing.T) {
+	tests := map[string][]string{
+		"sshpass -p secret rsync a b":         {"sshpass", "rsync"},
+		"sshpass -psecret ssh host":           {"sshpass", "ssh"},
+		"sshpass -e scp a b":                  {"sshpass", "scp"},
+		"sshpass -eSFTP rsync a b":            {"sshpass", "rsync"},
+		"sshpass -f pw.txt -P pass: ssh h":    {"sshpass", "ssh"},
+		"sshpass -d 3 ssh h":                  {"sshpass", "ssh"},
+		"ltrace curl x":                       {"ltrace", "curl"},
+		"ltrace -o log -e malloc curl x":      {"ltrace", "curl"},
+		"ltrace -fS -s 64 curl x":             {"ltrace", "curl"},
+		"ltrace --output log --align=40 jq .": {"ltrace", "jq"},
+		"ltrace --library libc.so.6 jq .":     {"ltrace", "jq"},
+		"ltrace -fd 3 curl x":                 {"ltrace", "curl"},
+		"ltrace --max-depth 3 curl x":         {"ltrace", "curl"},
+		"ltrace -p 123":                       {"ltrace"},
+	}
+	for script, want := range tests {
+		if got := Commands(script); !slices.Equal(got, want) {
+			t.Errorf("Commands(%q) = %q, want %q", script, got, want)
+		}
+	}
+}
+
 func TestCommandsSSHAgent(t *testing.T) {
 	tests := map[string][]string{
 		"ssh-agent bash -c 'ssh-add k; git pull'": {"ssh-agent", "bash", "ssh-add", "git"},
