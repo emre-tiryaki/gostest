@@ -610,6 +610,8 @@ func TestCommandsSshpassLtrace(t *testing.T) {
 		"ltrace -fS -s 64 curl x":             {"ltrace", "curl"},
 		"ltrace --output log --align=40 jq .": {"ltrace", "jq"},
 		"ltrace --library libc.so.6 jq .":     {"ltrace", "jq"},
+		"ltrace -fd 3 curl x":                 {"ltrace", "curl"},
+		"ltrace --max-depth 3 curl x":         {"ltrace", "curl"},
 		"ltrace -p 123":                       {"ltrace"},
 	}
 	for script, want := range tests {
