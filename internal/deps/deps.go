@@ -142,7 +142,7 @@ var wrappers = map[string]wrapper{
 	"fakeroot":     {argOpts: "lsib", longArgOpts: "lib faked fd-base"},
 	"flock":        {argOpts: "wE", longArgOpts: "timeout wait conflict-exit-code", skipFirst: true},
 	"ionice":       {argOpts: "cn", longArgOpts: "class classdata", noCmdOpts: "p P u pid pgid uid"},
-	"ltrace":       {argOpts: "aADeFlnopsuxXw", longArgOpts: "align config debug indent library output where"},
+	"ltrace":       {argOpts: "aADdeFlnopsuxXw", longArgOpts: "align config debug indent library max-depth output where"},
 	"nice":         {argOpts: "n", longArgOpts: "adjustment"},
 	"prlimit":      {argOpts: "po", longArgOpts: "pid output", noCmdOpts: "p pid"},
 	"runuser":      {argOpts: "ugGcsw", longArgOpts: "user group supp-group shell command session-command whitelist-environment"},
