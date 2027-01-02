@@ -158,7 +158,7 @@ var wrappers = map[string]wrapper{
 	"i386":         {},
 	"x86_64":       {},
 	"setsid":       {},
-	"sshpass":      {argOpts: "fdpP"},
+	"sshpass":      {argOpts: "fdpP", attachedOpts: "e"},
 	"ssh-agent":    {argOpts: "aEOPt", noCmdOpts: "k"},
 	"strace":       {argOpts: "abeopsuEIOPSUX", longArgOpts: "abbrev argv0 attach color columns const-print-style decode-pids detach-on env fault inject interruptible kvm output raw read signal signals stack-trace-frame-limit status string-limit summary-columns summary-sort-by summary-syscall-overhead syscall-limit trace trace-fds trace-path user verbose write"},
 	"stdbuf":       {argOpts: "ioe", longArgOpts: "input output error"},
