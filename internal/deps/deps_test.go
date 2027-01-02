@@ -602,6 +602,7 @@ func TestCommandsSshpassLtrace(t *testing.T) {
 		"sshpass -p secret rsync a b":         {"sshpass", "rsync"},
 		"sshpass -psecret ssh host":           {"sshpass", "ssh"},
 		"sshpass -e scp a b":                  {"sshpass", "scp"},
+		"sshpass -eSFTP rsync a b":            {"sshpass", "rsync"},
 		"sshpass -f pw.txt -P pass: ssh h":    {"sshpass", "ssh"},
 		"sshpass -d 3 ssh h":                  {"sshpass", "ssh"},
 		"ltrace curl x":                       {"ltrace", "curl"},
