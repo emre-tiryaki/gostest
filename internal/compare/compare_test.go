@@ -291,6 +291,16 @@ func TestCompareNormalizesLineEndings(t *testing.T) {
 	}
 }
 
+func TestCompareKeepsCarriageReturnBeforeCRLF(t *testing.T) {
+	ref := backend.Result{Stdout: "a\r\r\n"}
+	got := backend.Result{Stdout: "a\n"}
+	c := Compare(ref, got, Options{})
+	want := []Line{del("a\r"), ins("a")}
+	if c.StdoutMatch || c.StdoutReordered || !reflect.DeepEqual(c.StdoutDiff, want) {
+		t.Fatalf("the first carriage return is part of the line: %+v", c)
+	}
+}
+
 func TestUnifiedNoChanges(t *testing.T) {
 	if got := Unified([]Line{eq("a"), eq("b")}, 3); got != nil {
 		t.Fatalf("Unified without changes = %q, want nil", got)
@@ -374,6 +384,8 @@ func TestSameLines(t *testing.T) {
 		{"", "", true},
 		{"a\nb\n", "a\nb\n", true},
 		{"a\nb\n", "b\na\n", true},
+		{"a\r\nb\r\n", "b\na\n", true},
+		{"a\r\r\n", "a\n", false},
 		{"a\nb", "b\na", true},
 		{"B\na\nC\n", "a\nB\nC\n", true},
 		{"a\na\nb\n", "a\nb\na\n", true},

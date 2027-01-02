@@ -197,17 +197,18 @@ func SameLines(a, b string) bool {
 	return slices.Equal(x, y)
 }
 
-// compareStream compares one normalized stream. A stream with the same
+// compareStream compares one stream. A stream with the same
 // lines in a different order matches and is marked as reordered unless
 // strict is set.
 func compareStream(ref, got string, strict bool) (match, reordered bool, diff []Line) {
+	normalizedRef, normalizedGot := normalize(ref), normalize(got)
 	switch {
-	case ref == got:
+	case normalizedRef == normalizedGot:
 		return true, false, nil
 	case !strict && SameLines(ref, got):
 		return true, true, nil
 	default:
-		return false, false, Diff(ref, got)
+		return false, false, Diff(normalizedRef, normalizedGot)
 	}
 }
 
@@ -219,11 +220,11 @@ func normalize(s string) string { return strings.ReplaceAll(s, "\r\n", "\n") }
 func Compare(ref, got backend.Result, opt Options) Comparison {
 	c := Comparison{ExitCodeMatch: ref.ExitCode == got.ExitCode && ref.TimedOut == got.TimedOut}
 
-	c.StdoutMatch, c.StdoutReordered, c.StdoutDiff = compareStream(normalize(ref.Stdout), normalize(got.Stdout), opt.StrictOrder)
+	c.StdoutMatch, c.StdoutReordered, c.StdoutDiff = compareStream(ref.Stdout, got.Stdout, opt.StrictOrder)
 	if opt.IgnoreStderr {
 		c.StderrMatch = true
 	} else {
-		c.StderrMatch, c.StderrReordered, c.StderrDiff = compareStream(normalize(ref.Stderr), normalize(got.Stderr), opt.StrictOrder)
+		c.StderrMatch, c.StderrReordered, c.StderrDiff = compareStream(ref.Stderr, got.Stderr, opt.StrictOrder)
 	}
 	return c
 }
